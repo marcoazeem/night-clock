@@ -56,8 +56,11 @@ below. The old rule "one font, two colours, spare" no longer holds.
   `_idleReturn` (2 min) untouched, or from the padlock by the room name.
   No dimming while locked. Room PINs still apply on top.
 - **Leaving** (home page, door tablet only): every light, AC and TV in
-  every room off (`_leave`; Hisense only if on, boxes only if on); the
-  first tap asks for a second (someone may be asleep), and it locks after.
+  every room off (`_leave`; Hisense only if on, boxes only if on). It
+  always asks for the passcode first, locked or not (`_leavePin`, the
+  user asked) — the right code runs it, no tap-again step; tapped while
+  locked it goes straight to Leaving's pad (`_leaveKey` hit test in
+  `_lockedOff`), so the code is entered once. It locks after.
 - **Layout = the iPad's** (the user: "same as the ipad", it looked
   "enlarged" with the phone's sizes scaled ×1.95): `_tablet` (landscape,
   short side ≥ 600) switches the screen to `_tabletBody` — a port of

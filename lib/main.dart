@@ -199,9 +199,17 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   bool _unlocking = false;
 
   /// The Leaving scene (on the door tablet's home page): everything in the
-  /// house off. "confirm" after the first tap, "running", then "done".
+  /// house off — "running", then "done".
   String? _leaving;
   Timer? _leavingTimer;
+
+  /// Leaving's passcode pad is up: pressing Leaving always asks for the
+  /// code, locked or not (the user, Dec 2026); the right code runs it.
+  bool _leavePin = false;
+
+  /// The Leaving button, so a tap on it while locked goes straight to
+  /// Leaving's pad instead of the unlock pad.
+  final _leaveKey = GlobalKey();
 
   /// The room on screen, or null for the home page (the list of rooms).
   late int? _room = _homeRoom;
@@ -232,7 +240,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
     _idle?.cancel();
     _idle = Timer(_idleReturn, () {
       if (!mounted) return;
-      final lock = _doorPin != '' && (!_locked || _unlocking);
+      final lock = _doorPin != '' && (!_locked || _unlocking || _leavePin);
       if (_room != _homeRoom || _asking != null || lock) {
         setState(() {
           _room = _homeRoom;
@@ -246,21 +254,15 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   void _lock() {
     _locked = _doorPin != '';
     _unlocking = false;
+    _leavePin = false;
   }
 
   /// Leaving: every light, AC and TV in the house off, at once; a device
   /// that doesn't answer is skipped (it reads as off or offline anyway).
-  /// The first tap only asks to tap again — someone may be asleep.
+  /// Runs once the passcode is in ([_leavePin]).
   Future<void> _leave() async {
     if (_leaving == 'running') return;
     _leavingTimer?.cancel();
-    if (_leaving != 'confirm') {
-      setState(() => _leaving = 'confirm');
-      _leavingTimer = Timer(const Duration(seconds: 4), () {
-        if (mounted) setState(() => _leaving = null);
-      });
-      return;
-    }
     setState(() => _leaving = 'running');
     Future<void> quietly(Future<void> Function() job) async {
       try {
@@ -508,7 +510,28 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
     final index = _room;
     final asking = _asking;
     final Widget child;
-    if (_unlocking) {
+    if (_leavePin) {
+      child = PinPad(
+        key: const ValueKey('leaving'),
+        room: Room(
+          'Leaving',
+          null,
+          const [],
+          const [],
+          const [],
+          const [],
+          pin: _doorPin,
+        ),
+        width: width,
+        unit: homeUnit ?? unit,
+        night: night,
+        onCancel: () => setState(() => _leavePin = false),
+        onUnlock: () {
+          setState(() => _leavePin = false);
+          _leave();
+        },
+      );
+    } else if (_unlocking) {
       child = PinPad(
         key: const ValueKey('door'),
         room: Room(
@@ -559,7 +582,11 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
             header: !_tablet,
             onOpen: _openRoom,
             leaving: _doorPin == '' ? null : _leaving ?? '',
-            onLeave: _leave,
+            leaveKey: _leaveKey,
+            onLeave: () => setState(() {
+              _unlocking = false;
+              _leavePin = true;
+            }),
           ),
         ),
       );
@@ -595,10 +622,24 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   /// scrolled — the scroll view sits above this) but not pressed: a tap
   /// anywhere on it brings up the passcode pad instead.
   Widget _lockedOff(Widget child) {
-    if (!_locked || _unlocking) return child;
+    if (!_locked || _unlocking || _leavePin) return child;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() => _unlocking = true),
+      onTapUp: (d) => setState(() {
+        // On Leaving itself: its own pad (one code, and it runs).
+        final box = _leaveKey.currentContext?.findRenderObject() as RenderBox?;
+        final onLeave =
+            box != null &&
+            box.attached &&
+            (box.localToGlobal(Offset.zero) & box.size).contains(
+              d.globalPosition,
+            );
+        if (onLeave && _leaving != 'running') {
+          _leavePin = true;
+        } else {
+          _unlocking = true;
+        }
+      }),
       child: AbsorbPointer(child: child),
     );
   }
@@ -607,6 +648,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   /// this device's own room.
   void _openRoom(int i) => setState(() {
     _unlocking = false;
+    _leavePin = false;
     if (_rooms[i].pin != null && i != _homeRoom) {
       _room = null;
       _asking = i;
@@ -773,29 +815,30 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
           ),
         ],
         // In a room, the picture fills the clock column (as the iPad).
-        if (!home) Positioned(
-          left: 0,
-          top: picTop,
-          width: colW,
-          height: picH,
-          child: ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: (r) => const LinearGradient(
-              colors: [Colors.black, Colors.black, Colors.transparent],
-              stops: [0, 0.72, 1],
-            ).createShader(r),
-            // By the door, not a bed (the user, Dec 2026): the clip plays
-            // at every hour and through standby — no grey still after dark.
-            child: _LuxPicture(
-              clip: clip,
-              standby: false,
-              night: night,
-              still: false,
-              stops: [0, timeEnd, solid, shade, under, 1],
-              alphas: [0, 0.22, 1, 1, strip ? 0.32 : 0.1, 0],
+        if (!home)
+          Positioned(
+            left: 0,
+            top: picTop,
+            width: colW,
+            height: picH,
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => const LinearGradient(
+                colors: [Colors.black, Colors.black, Colors.transparent],
+                stops: [0, 0.72, 1],
+              ).createShader(r),
+              // By the door, not a bed (the user, Dec 2026): the clip plays
+              // at every hour and through standby — no grey still after dark.
+              child: _LuxPicture(
+                clip: clip,
+                standby: false,
+                night: night,
+                still: false,
+                stops: [0, timeEnd, solid, shade, under, 1],
+                alphas: [0, 0.22, 1, 1, strip ? 0.32 : 0.1, 0],
+              ),
             ),
           ),
-        ),
         // The top bar: the page's name; the padlock on the door tablet.
         Positioned(
           left: pad,
@@ -895,6 +938,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                         _room = null;
                         _asking = null;
                         _unlocking = false;
+                        _leavePin = false;
                       }),
                     ),
                     for (final (i, r) in _rooms.indexed)
@@ -2137,6 +2181,7 @@ class HomePanel extends StatelessWidget {
     this.blueprint,
     this.leaving,
     this.onLeave,
+    this.leaveKey,
     this.header = true,
   });
 
@@ -2151,10 +2196,11 @@ class HomePanel extends StatelessWidget {
   /// tablet).
   final int? here;
 
-  /// The door tablet's Leaving scene: '' idle, 'confirm', 'running' or
+  /// The door tablet's Leaving scene: '' idle, 'running' or
   /// 'done'; null hides it.
   final String? leaving;
   final VoidCallback? onLeave;
+  final Key? leaveKey;
   final double width;
   final double unit;
   final bool night;
@@ -2243,31 +2289,26 @@ class HomePanel extends StatelessWidget {
   }
 
   /// The door tablet's Leaving scene: one wide button, everything off.
-  /// The first tap asks for a second (red edge), then it runs.
+  /// A tap asks for the passcode; the right one runs it.
   Widget _leavingButton() {
     final u = unit;
     // The tablet's home unit is the iPad's (19.3 pt at k = 1).
     final s = _tablet ? u / 19.3 : u / (411 * 0.034);
     final state = leaving;
     final gold = _goldFor(night);
-    final confirm = state == 'confirm';
     final (label, note) = switch (state) {
-      'confirm' => (
-        'TAP AGAIN TO SWITCH OFF',
-        'Lights, ACs and TVs, every room',
-      ),
       'running' => ('SWITCHING OFF…', 'Every room'),
       'done' => ('ALL OFF', 'Locked behind you'),
       _ => ('LEAVING', 'Everything in the house off'),
     };
     return GestureDetector(
+      key: leaveKey,
       behavior: HitTestBehavior.opaque,
       onTap: state == 'running' ? null : onLeave,
       child: _LuxCard(
         radius: 14 * s,
         width: width,
         height: 58 * s,
-        alert: confirm,
         padding: EdgeInsets.symmetric(horizontal: 16 * s),
         child: Row(
           children: [
@@ -2276,7 +2317,7 @@ class HomePanel extends StatelessWidget {
                   ? Icons.check_rounded
                   : Icons.door_front_door_outlined,
               size: 20 * s,
-              color: confirm ? _hue(_red, night) : gold,
+              color: gold,
             ),
             SizedBox(width: 12 * s),
             Expanded(
@@ -2288,7 +2329,7 @@ class HomePanel extends StatelessWidget {
                     label,
                     style: _caps(
                       11 * s,
-                      color: confirm ? _hue(_red, night) : _ivory,
+                      color: _ivory,
                       spacing: 0.28,
                       weight: FontWeight.w500,
                     ),
