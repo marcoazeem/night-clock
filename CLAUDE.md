@@ -39,6 +39,33 @@ below. The old rule "one font, two colours, spare" no longer holds.
   includes `keyevent WAKEUP`: if `dumpsys power` says `mWakefulness=Asleep`
   a screencap is all black, and the fix is to ask the user to wake it.
 
+## Door tablet (Dec 2026)
+
+- A Galaxy Tab A 10.1 (SM-T510), Android 10, **32-bit** (armeabi-v7a —
+  install `app-armeabi-v7a-release.apk`, not arm64), 1920×1200 at 240 dpi
+  = 1280×800 logical, LCD. adb serial `R52MB0WZAQA`. Mounted by the main
+  door in **landscape**, luxury look; the "main" dashboard of the house.
+- Built with a second define file on top: `--dart-define-from-file=lights.json
+  --dart-define-from-file=door.json` (later files override; door.json is
+  gitignored). door.json: `START_ROOM` "Home" (opens on, and returns to,
+  the home page — `_homeRoom` null), `DOOR_PIN` (the user chose Haam's
+  Room's code), `ENERGY_FROM` "" and `ENERGY_SEED_FROM` (the phone).
+- **Passcode** (`DOOR_PIN`, the user: "people might press it for fun"):
+  the clock always shows; the panel and room tabs can be scrolled but a
+  tap brings up the PinPad (`_lockedOff`); unlocked, it relocks after
+  `_idleReturn` (2 min) untouched, or from the padlock by the room name.
+  No dimming while locked. Room PINs still apply on top.
+- **Leaving** (home page, door tablet only): every light, AC and TV in
+  every room off (`_leave`; Hisense only if on, boxes only if on); the
+  first tap asks for a second (someone may be asleep), and it locks after.
+- **Energy host**: the tablet now keeps the house's count (was the phone).
+  It took the phone's once on first launch (`ENERGY_SEED_FROM`, prefs
+  `energySeeded`); the phone and iPad take the tablet's at launch + daily
+  (`ENERGY_FROM` in lights.json = tablet:8787; the phone app syncs too
+  now — `EnergyMeter.adopt`, `EnergyTracker._sync`). Every device still
+  serves GET /energy. If the tablet's IP changes, update ENERGY_FROM and
+  rebuild phone + iPad.
+
 ## Toolchain & commands
 
 - Flutter at `~/FlutterDev/flutter` (not on PATH — use the full path).

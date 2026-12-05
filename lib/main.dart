@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert' show utf8;
 import 'dart:isolate';
 import 'dart:io'
     show
         ContentType,
+        HttpClient,
         HttpServer,
         HttpStatus,
         InternetAddress,
@@ -172,15 +174,34 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   late final _energy = EnergyTracker(_rooms);
 
   /// The room this device sits in (START_ROOM): it opens there, and goes
-  /// back there after [_idleReturn] untouched.
-  late final int _homeRoom = max(
-    0,
-    _rooms.indexWhere(
-      (r) =>
-          r.name.toLowerCase() ==
-          const String.fromEnvironment('START_ROOM').trim().toLowerCase(),
-    ),
-  );
+  /// back there after [_idleReturn] untouched. "Home" (the door tablet)
+  /// is the home page: null, like [_room].
+  late final int? _homeRoom = () {
+    const start = String.fromEnvironment('START_ROOM');
+    if (_rooms.length > 1 && start.trim().toLowerCase() == 'home') {
+      return null;
+    }
+    return max(
+      0,
+      _rooms.indexWhere(
+        (r) => r.name.toLowerCase() == start.trim().toLowerCase(),
+      ),
+    );
+  }();
+
+  /// The door tablet (DOOR_PIN, Dec 2026): anyone walking past could
+  /// press it, so everything but the clock asks for this code first, and
+  /// locks again after [_idleReturn] untouched.
+  static const _doorPin = String.fromEnvironment('DOOR_PIN');
+  bool _locked = _doorPin != '';
+
+  /// The door's passcode pad is up, in the panel's place.
+  bool _unlocking = false;
+
+  /// The Leaving scene (on the door tablet's home page): everything in the
+  /// house off. "confirm" after the first tap, "running", then "done".
+  String? _leaving;
+  Timer? _leavingTimer;
 
   /// The room on screen, or null for the home page (the list of rooms).
   late int? _room = _homeRoom;
@@ -207,15 +228,72 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
       if (mounted && !_standby) setState(() => _standby = true);
     });
     if (_standby) setState(() => _standby = false);
-    if (_rooms.length < 2) return;
+    if (_rooms.length < 2 && _doorPin == '') return;
     _idle?.cancel();
     _idle = Timer(_idleReturn, () {
-      if (mounted && (_room != _homeRoom || _asking != null)) {
+      if (!mounted) return;
+      final lock = _doorPin != '' && (!_locked || _unlocking);
+      if (_room != _homeRoom || _asking != null || lock) {
         setState(() {
           _room = _homeRoom;
           _asking = null;
+          if (lock) _lock();
         });
       }
+    });
+  }
+
+  void _lock() {
+    _locked = _doorPin != '';
+    _unlocking = false;
+  }
+
+  /// Leaving: every light, AC and TV in the house off, at once; a device
+  /// that doesn't answer is skipped (it reads as off or offline anyway).
+  /// The first tap only asks to tap again — someone may be asleep.
+  Future<void> _leave() async {
+    if (_leaving == 'running') return;
+    _leavingTimer?.cancel();
+    if (_leaving != 'confirm') {
+      setState(() => _leaving = 'confirm');
+      _leavingTimer = Timer(const Duration(seconds: 4), () {
+        if (mounted) setState(() => _leaving = null);
+      });
+      return;
+    }
+    setState(() => _leaving = 'running');
+    Future<void> quietly(Future<void> Function() job) async {
+      try {
+        await job().timeout(const Duration(seconds: 15));
+      } catch (_) {}
+    }
+
+    final boxes = {for (final r in _rooms) ...r.boxes};
+    final key = boxes.isEmpty
+        ? null
+        : await _loadAdbKey().then<AdbKey?>((k) => k, onError: (_) => null);
+    await Future.wait([
+      for (final l in {for (final r in _rooms) ...r.lights})
+        quietly(() => l.setPower(false)),
+      for (final a in {for (final r in _rooms) ...r.acs})
+        quietly(() => a.setPower(false)),
+      // setPower(false) presses KEY_POWER only if the TV is on.
+      for (final t in {for (final r in _rooms) ...r.tvs})
+        quietly(() => t.setPower(false)),
+      if (key != null)
+        for (final b in boxes)
+          quietly(() async {
+            if (await b.isOn(key)) await b.setPower(key, false);
+          }),
+    ]);
+    _energy.refresh();
+    if (!mounted) return;
+    setState(() {
+      _leaving = 'done';
+      _lock(); // Gone out: lock it behind them.
+    });
+    _leavingTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _leaving = null);
     });
   }
 
@@ -399,6 +477,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     _idle?.cancel();
+    _leavingTimer?.cancel();
     _standbyTimer?.cancel();
     _energy.removeListener(_onEnergy);
     WidgetsBinding.instance.removeObserver(this);
@@ -428,7 +507,28 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
     final index = _room;
     final asking = _asking;
     final Widget child;
-    if (index == null && asking != null) {
+    if (_unlocking) {
+      child = PinPad(
+        key: const ValueKey('door'),
+        room: Room(
+          'Dashboard',
+          null,
+          const [],
+          const [],
+          const [],
+          const [],
+          pin: _doorPin,
+        ),
+        width: width,
+        unit: unit,
+        night: night,
+        onCancel: () => setState(() => _unlocking = false),
+        onUnlock: () => setState(() {
+          _unlocking = false;
+          _locked = false;
+        }),
+      );
+    } else if (index == null && asking != null) {
       child = PinPad(
         key: ValueKey('pin$asking'),
         room: _rooms[asking],
@@ -456,6 +556,8 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
             night: night,
             dim: _isDark(_now),
             onOpen: _openRoom,
+            leaving: _doorPin == '' ? null : _leaving ?? '',
+            onLeave: _leave,
           ),
         ),
       );
@@ -475,19 +577,34 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
         unit: unit,
       );
     }
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 250),
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.topCenter,
-        children: [...previous, ?current],
+    return _lockedOff(
+      AnimatedSwitcher(
+        duration: const Duration(milliseconds: 250),
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topCenter,
+          children: [...previous, ?current],
+        ),
+        child: child,
       ),
-      child: child,
+    );
+  }
+
+  /// While the door tablet is locked, [child] can be looked at (and
+  /// scrolled — the scroll view sits above this) but not pressed: a tap
+  /// anywhere on it brings up the passcode pad instead.
+  Widget _lockedOff(Widget child) {
+    if (!_locked || _unlocking) return child;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => _unlocking = true),
+      child: AbsorbPointer(child: child),
     );
   }
 
   /// Opens room [i] — through its passcode pad when it's locked and isn't
   /// this device's own room.
   void _openRoom(int i) => setState(() {
+    _unlocking = false;
     if (_rooms[i].pin != null && i != _homeRoom) {
       _room = null;
       _asking = i;
@@ -542,6 +659,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
           () => setState(() {
             _room = null;
             _asking = null;
+            _unlocking = false;
           }),
         ),
         for (final (i, r) in _rooms.indexed)
@@ -586,6 +704,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
           // used to do it, which fired on picking the phone up and fought
           // the panel's scrolling.
           onLongPressStart: (_) {
+            if (_locked) return; // The door tablet: no dimming for passers-by.
             HapticFeedback.selectionClick();
             setState(() => _dimFrom = _dim);
           },
@@ -716,12 +835,38 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                   : null;
               final header = title == null
                   ? const SizedBox()
-                  : Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        title.toUpperCase(),
-                        style: _caps(11 * s, spacing: 0.32),
-                      ),
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title.toUpperCase(),
+                            style: _caps(11 * s, spacing: 0.32),
+                          ),
+                        ),
+                        // The door tablet: the padlock shows whether it's
+                        // locked; tap it to lock now, or to unlock.
+                        if (_doorPin != '')
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => setState(() {
+                              if (_locked) {
+                                _unlocking = !_unlocking;
+                              } else {
+                                _lock();
+                              }
+                            }),
+                            child: Padding(
+                              padding: EdgeInsets.all(6 * s),
+                              child: Icon(
+                                _locked
+                                    ? Icons.lock_outline_rounded
+                                    : Icons.lock_open_rounded,
+                                size: 16 * s,
+                                color: _locked ? _muted : _goldFor(night),
+                              ),
+                            ),
+                          ),
+                      ],
                     );
               // The bill, inside the foot of the picture (the user asked).
               final energyLine = watts == null
@@ -762,7 +907,9 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                     stops: [0, timeEnd, solid, shade, 0.93, 1],
                     alphas: [0, 0.22, 1, 1, energyLine == null ? 0.1 : 0.3, 0],
                   );
-              final tabs = _rooms.length > 1 ? _roomTabs(s, night) : null;
+              final tabs = _rooms.length > 1
+                  ? _lockedOff(_roomTabs(s, night))
+                  : null;
               final unit = barSpan * 0.034;
 
               final Widget body;
@@ -1712,13 +1859,21 @@ class HomePanel extends StatelessWidget {
     this.night = false,
     this.dim = false,
     this.blueprint,
+    this.leaving,
+    this.onLeave,
   });
 
   final List<Room> rooms;
   final EnergyTracker energy;
 
-  /// The room this device sits in, marked "Here".
-  final int here;
+  /// The room this device sits in, marked "Here" (none on the door
+  /// tablet).
+  final int? here;
+
+  /// The door tablet's Leaving scene: '' idle, 'confirm', 'running' or
+  /// 'done'; null hides it.
+  final String? leaving;
+  final VoidCallback? onLeave;
   final double width;
   final double unit;
   final bool night;
@@ -1758,6 +1913,7 @@ class HomePanel extends StatelessWidget {
             icon: Icons.home_rounded,
           ),
           SizedBox(height: gap),
+          if (leaving != null) ...[_leavingButton(), SizedBox(height: gap)],
           ListenableBuilder(
             listenable: energy,
             builder: (context, _) => _HouseView(
@@ -1799,6 +1955,75 @@ class HomePanel extends StatelessWidget {
           SizedBox(height: gap),
           _HomeStatus(unit: u, night: night),
         ],
+      ),
+    );
+  }
+
+  /// The door tablet's Leaving scene: one wide button, everything off.
+  /// The first tap asks for a second (red edge), then it runs.
+  Widget _leavingButton() {
+    final u = unit;
+    final s = u / (411 * 0.034);
+    final state = leaving;
+    final gold = _goldFor(night);
+    final confirm = state == 'confirm';
+    final (label, note) = switch (state) {
+      'confirm' => (
+        'TAP AGAIN TO SWITCH OFF',
+        'Lights, ACs and TVs, every room',
+      ),
+      'running' => ('SWITCHING OFF…', 'Every room'),
+      'done' => ('ALL OFF', 'Locked behind you'),
+      _ => ('LEAVING', 'Everything in the house off'),
+    };
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: state == 'running' ? null : onLeave,
+      child: _LuxCard(
+        radius: 14 * s,
+        width: width,
+        height: 58 * s,
+        alert: confirm,
+        padding: EdgeInsets.symmetric(horizontal: 16 * s),
+        child: Row(
+          children: [
+            Icon(
+              state == 'done'
+                  ? Icons.check_rounded
+                  : Icons.door_front_door_outlined,
+              size: 20 * s,
+              color: confirm ? _hue(_red, night) : gold,
+            ),
+            SizedBox(width: 12 * s),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: _caps(
+                      11 * s,
+                      color: confirm ? _hue(_red, night) : _ivory,
+                      spacing: 0.28,
+                      weight: FontWeight.w500,
+                    ),
+                  ),
+                  SizedBox(height: 3 * s),
+                  Text(
+                    note,
+                    style: TextStyle(
+                      color: _muted,
+                      fontSize: 11 * s,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Text('ALL OFF', style: _caps(9.5 * s, color: gold, spacing: 0.3)),
+          ],
+        ),
       ),
     );
   }
@@ -2080,7 +2305,7 @@ class _HouseView extends StatefulWidget {
   });
 
   final List<Room> rooms;
-  final int here;
+  final int? here;
   final List<RoomState>? states;
   final double width;
   final double unit;
@@ -2805,9 +3030,52 @@ class EnergyTracker extends ChangeNotifier {
     _serve();
     _poll();
     _timer = Timer.periodic(const Duration(seconds: 15), (_) => _poll());
+    // Take the house's count 20 s after launch (the first poll has loaded
+    // this one's by then), then once a day.
+    _syncTimer ??= Timer(const Duration(seconds: 20), () {
+      _sync();
+      _syncTimer = Timer.periodic(const Duration(hours: 24), (_) => _sync());
+    });
   }
 
-  void stop() => _timer?.cancel();
+  Timer? _syncTimer;
+  final _from = configuredEnergyFrom();
+  final _seedFrom = configuredEnergySeed();
+
+  /// The count from the device that keeps it (ENERGY_FROM) — or, on that
+  /// device, once ever from the old keeper (ENERGY_SEED_FROM). No answer:
+  /// this one keeps its own.
+  Future<void> _sync() async {
+    final seeding = _from == null;
+    final from =
+        _from ?? (_prefs?.getBool('energySeeded') == true ? null : _seedFrom);
+    if (from == null) return;
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
+    try {
+      final req = await client.getUrl(Uri.parse('http://$from/energy'));
+      final res = await req.close().timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) return;
+      final body = await res.transform(utf8.decoder).join();
+      if (!meter.adopt(body)) return;
+      _prefs?.setString('energy', meter.toJson());
+      if (seeding) _prefs?.setBool('energySeeded', true);
+      notifyListeners();
+    } catch (_) {
+      // Not answering: keep counting here.
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Polls now (after a scene changed things), instead of at the next 15 s.
+  void refresh() => _poll();
+
+  void stop() {
+    _timer?.cancel();
+    _syncTimer?.cancel();
+    _syncTimer = null; // Synced again 20 s after the next start.
+  }
 
   static Future<T?> _try<T>(Future<T> f) =>
       f.then<T?>((v) => v).catchError((Object _) => null);

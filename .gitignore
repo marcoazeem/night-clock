@@ -65,3 +65,4 @@ app.*.map.json
 # The 3D render of the apartment on the home page — the user's home, so
 # it stays out of the public repo. Without it the home page shows room cards.
 /assets/images/blueprint.png
+/door.json

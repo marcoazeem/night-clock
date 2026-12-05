@@ -82,9 +82,25 @@ int configuredBillDay() =>
 double configuredBaseline() =>
     double.tryParse(const String.fromEnvironment('ENERGY_BASELINE_W')) ?? 400;
 
-/// The phone serves its count here on the home Wi-Fi (GET /energy) for the
-/// iPad, which takes it at launch and once a day (ENERGY_FROM on the iPad).
+/// Every device serves its count here on the home Wi-Fi (GET /energy).
+/// One keeps the house's count — the door tablet since Dec 2026 (the phone
+/// before it) — and the others take it at launch and once a day
+/// (ENERGY_FROM = "its-ip:8787"; empty on the one that keeps it).
 const energySyncPort = 8787;
+
+/// Where to take the count from, or null on the device that keeps it.
+String? configuredEnergyFrom() {
+  const from = String.fromEnvironment('ENERGY_FROM');
+  return from.trim().isEmpty ? null : from.trim();
+}
+
+/// A one-off: a fresh install of the device that keeps the count takes
+/// the old keeper's count once (ENERGY_SEED_FROM), so it starts where the
+/// old one was instead of from the bills' pace.
+String? configuredEnergySeed() {
+  const from = String.fromEnvironment('ENERGY_SEED_FROM');
+  return from.trim().isEmpty ? null : from.trim();
+}
 
 /// The fridge, a Haier HRB-2763CKG-E (256 L, 3 star; 234 kWh a year on its
 /// label ≈ 27 W), as its average — a little over the label for Malé's heat.
@@ -242,6 +258,37 @@ class EnergyMeter {
     }
     _lastAt = now;
     _lastWatts = draw.total;
+  }
+
+  /// Takes another device's count (its [toJson]): its period's kWh and,
+  /// on the same day, today's — then counts on from there. Nothing changes
+  /// if it's in another billing period (one has rolled over, the other
+  /// not). Whether it was taken.
+  bool adopt(String json) {
+    try {
+      final j = jsonDecode(json) as Map<String, dynamic>;
+      final start = DateTime.fromMillisecondsSinceEpoch(
+        j['periodStart'] as int,
+      );
+      final mine = _periodStart;
+      if (mine != null && mine.difference(start).inHours.abs() > 6) {
+        return false;
+      }
+      _periodStart = start;
+      periodKwh = (j['periodKwh'] as num).toDouble();
+      seeded = j['seeded'] == true;
+      final dayKey = j['dayKey'] as String?;
+      final today = j['dayKwh'] as num?;
+      if (dayKey != null &&
+          today != null &&
+          (_dayKey.isEmpty || dayKey == _dayKey)) {
+        _dayKey = dayKey;
+        dayKwh = today.toDouble();
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   DateTime? get periodStart => _periodStart;
