@@ -893,8 +893,10 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
           child: Row(
             children: [
               Expanded(
+                // The home page greets whoever's at the door (the user,
+                // Dec 2026).
                 child: Text(
-                  (title ?? '').toUpperCase(),
+                  (home ? 'Welcome to 3B' : title ?? '').toUpperCase(),
                   style: _caps(
                     12 * k,
                     color: home ? _ivory.withValues(alpha: 0.9) : _muted,
@@ -1642,39 +1644,51 @@ class _GlowCard extends StatelessWidget {
             strength: on ? 0.85 : 0.4,
             radius: unit * 1.8,
           ),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 400),
-            padding: EdgeInsets.all(unit * padding),
-            decoration: BoxDecoration(
-              // Over the tablet's full-screen clip the flat cards get a dark
-              // backing, so they read (the user, Dec 2026).
-              color: standby && _tablet
-                  ? Colors.black.withValues(alpha: 0.72)
-                  : null,
-              gradient: standby
-                  ? null
-                  : LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color.alphaBlend(
-                          hue.withValues(alpha: on ? 0.22 : 0.07),
-                          _white.withValues(alpha: 0.09),
-                        ),
-                        Color.alphaBlend(
-                          hue.withValues(alpha: on ? 0.06 : 0.0),
-                          _white.withValues(alpha: 0.035),
-                        ),
-                      ],
-                    ),
+          child: _frost(
+            standby && _tablet,
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 400),
+              padding: EdgeInsets.all(unit * padding),
+              decoration: BoxDecoration(
+                // Over the tablet's full-screen clip the flat cards are
+                // frosted glass: the clip blurred under a dark tint, so they
+                // read and it still shows through (the user, Dec 2026).
+                color: standby && _tablet
+                    ? Colors.black.withValues(alpha: 0.45)
+                    : null,
+                gradient: standby
+                    ? null
+                    : LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color.alphaBlend(
+                            hue.withValues(alpha: on ? 0.22 : 0.07),
+                            _white.withValues(alpha: 0.09),
+                          ),
+                          Color.alphaBlend(
+                            hue.withValues(alpha: on ? 0.06 : 0.0),
+                            _white.withValues(alpha: 0.035),
+                          ),
+                        ],
+                      ),
+              ),
+              child: child,
             ),
-            child: child,
           ),
         ),
       ),
     );
   }
 }
+
+/// [child] over a blur of what's behind it, when [on] (the tablet).
+Widget _frost(bool on, Widget child) => on
+    ? BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        child: child,
+      )
+    : child;
 
 /// The White Light's colour-temperature sheet: the light's name and its
 /// kelvin, a thick warm → cool slider (candle to daylight) whose knob
@@ -2370,6 +2384,7 @@ class HomePanel extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: state == 'running' ? null : onLeave,
       child: _LuxCard(
+        glass: _tablet,
         radius: 14 * s,
         width: width,
         height: 58 * s,

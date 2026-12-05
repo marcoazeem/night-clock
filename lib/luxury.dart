@@ -69,7 +69,13 @@ class _LuxCard extends StatelessWidget {
     this.lit,
     this.alert = false,
     this.padding = EdgeInsets.zero,
+    this.glass = false,
   });
+
+  /// Frosted glass (the door tablet's home page, over its full-screen
+  /// clip — the user, Dec 2026: "a little transparent but readable"): the
+  /// clip blurred behind a ~45% dark tint, edged in a hairline.
+  final bool glass;
 
   final Widget child;
   final double radius;
@@ -87,6 +93,37 @@ class _LuxCard extends StatelessWidget {
         : lit != null
         ? [lit.withValues(alpha: 0.62), lit.withValues(alpha: 0.1)]
         : [_ivory.withValues(alpha: 0.24), _ivory.withValues(alpha: 0.05)];
+    if (glass) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 400),
+            width: width,
+            height: height,
+            padding: padding,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              color: lit == null
+                  ? Colors.black.withValues(alpha: 0.45)
+                  : Color.alphaBlend(
+                      lit.withValues(alpha: 0.12),
+                      Colors.black.withValues(alpha: 0.45),
+                    ),
+              border: Border.all(
+                color: alert
+                    ? _red.withValues(alpha: 0.6)
+                    : lit != null
+                    ? lit.withValues(alpha: 0.55)
+                    : _ivory.withValues(alpha: 0.18),
+              ),
+            ),
+            child: child,
+          ),
+        ),
+      );
+    }
     return AnimatedContainer(
       duration: const Duration(milliseconds: 400),
       width: width,
@@ -786,6 +823,7 @@ class _RoomGrid extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: () => onOpen(i),
       child: _LuxCard(
+        glass: true,
         width: tile,
         height: 150 * k,
         radius: 22 * k,
