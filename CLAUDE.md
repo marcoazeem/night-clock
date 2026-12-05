@@ -50,11 +50,13 @@ below. The old rule "one font, two colours, spare" no longer holds.
   gitignored). door.json: `START_ROOM` "Home" (opens on, and returns to,
   the home page — `_homeRoom` null), `DOOR_PIN` (the user chose Haam's
   Room's code), `ENERGY_FROM` "" and `ENERGY_SEED_FROM` (the phone).
-- **Passcode** (`DOOR_PIN`, the user: "people might press it for fun"):
-  the clock always shows; the panel and room tabs can be scrolled but a
-  tap brings up the PinPad (`_lockedOff`); unlocked, it relocks after
-  `_idleReturn` (2 min) untouched, or from the padlock by the room name.
-  No dimming while locked. Room PINs still apply on top.
+- **Passcode** (`DOOR_PIN`, the user: "people might press it for fun",
+  then "all rooms must need passcode"): every room asks for a code each
+  time it's opened — its own ROOM_PINS code, else DOOR_PIN (`_rooms` gives
+  the rest DOOR_PIN). The clock and home page stay open to look at; the
+  idle walk home (2 min) means the next visit asks again. The earlier
+  tablet-wide unlock + padlock is retired (`_locked` stays false) — it
+  made people enter the code twice.
 - **Leaving** (home page, door tablet only): every light, AC and TV in
   every room off (`_leave`; Hisense only if on, boxes only if on). It
   always asks for the passcode first, locked or not (`_leavePin`, the
@@ -86,9 +88,6 @@ below. The old rule "one font, two colours, spare" no longer holds.
   anything's on. The counts and energy cards have a dark backing over the
   clip; the face's date, "MALÉ · RAIN" and the title are ivory with a
   shadow there, the weather icon 64 pt. The phone and iPad keep the house.
-- **Locked taps**: a room opened while locked (tab or card) asks for the
-  code and then opens it (`_guarded` / `_afterUnlock`) — it used to need
-  a second tap. The home page isn't locked off; a room's controls are.
 - **Energy host**: the tablet now keeps the house's count (was the phone).
   It took the phone's once on first launch (`ENERGY_SEED_FROM`, prefs
   `energySeeded`); the phone and iPad take the tablet's at launch + daily

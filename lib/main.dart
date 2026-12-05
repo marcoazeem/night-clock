@@ -161,13 +161,30 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   Offset _drift = Offset.zero;
   bool _showHint = true;
 
-  late final _rooms = _configuredRooms(
-    configuredLights(),
-    configuredAcs(),
-    configuredTvs(),
-    configuredBoxes(),
-    configuredSwitches(),
-  );
+  /// On the door tablet every room asks for a code to open (the user,
+  /// Dec 2026: "all rooms must need passcode") — its own (ROOM_PINS), else
+  /// DOOR_PIN — each time it's opened from the home page.
+  late final _rooms = [
+    for (final r in _configuredRooms(
+      configuredLights(),
+      configuredAcs(),
+      configuredTvs(),
+      configuredBoxes(),
+      configuredSwitches(),
+    ))
+      _doorPin == '' || r.pin != null
+          ? r
+          : Room(
+              r.name,
+              r.subtitle,
+              r.lights,
+              r.acs,
+              r.tvs,
+              r.boxes,
+              pin: _doorPin,
+              switches: r.switches,
+            ),
+  ];
 
   /// The house's energy estimate, kept all the time (the home page shows
   /// it); also the home page's counts of what's on.
@@ -193,7 +210,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   /// press it, so everything but the clock asks for this code first, and
   /// locks again after [_idleReturn] untouched.
   static const _doorPin = String.fromEnvironment('DOOR_PIN');
-  bool _locked = _doorPin != '';
+  bool _locked = false; // Each room asks for its code instead (see _rooms).
 
   /// The door's passcode pad is up, in the panel's place.
   bool _unlocking = false;
@@ -258,7 +275,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
     _idle?.cancel();
     _idle = Timer(_idleReturn, () {
       if (!mounted) return;
-      final lock = _doorPin != '' && (!_locked || _unlocking || _leavePin);
+      final lock = _doorPin != '' && (_unlocking || _leavePin);
       if (_room != _homeRoom || _asking != null || lock) {
         setState(() {
           _room = _homeRoom;
@@ -270,7 +287,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   }
 
   void _lock() {
-    _locked = _doorPin != '';
+    _locked = false;
     _unlocking = false;
     _leavePin = false;
     _afterUnlock = null;
@@ -885,7 +902,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              if (_doorPin != '')
+              if (_locked)
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => setState(() {
@@ -1160,7 +1177,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                         ),
                         // The door tablet: the padlock shows whether it's
                         // locked; tap it to lock now, or to unlock.
-                        if (_doorPin != '')
+                        if (_locked)
                           GestureDetector(
                             behavior: HitTestBehavior.opaque,
                             onTap: () => setState(() {
