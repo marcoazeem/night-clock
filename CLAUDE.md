@@ -78,6 +78,17 @@ below. The old rule "one font, two colours, spare" no longer holds.
   night after 19:00 / sunny) — not the forest (the user asked).
   On the home page it fills the whole screen under a dark wash (the
   user asked); in a room it's the iPad's column picture.
+- **Home page on the tablet** (the user's asks, 5 Dec 2026): the 3D house
+  render is replaced by `_RoomGrid` (luxury.dart) — four room cards,
+  2×2: number, name (Jost Light), what's on ("2 OF 6 LIGHTS ON ·
+  COOLING" / ALL OFF), device glyphs lit gold when on, the room's draw
+  and a gold bar for its share of the house's; the edge goes gold when
+  anything's on. The counts and energy cards have a dark backing over the
+  clip; the face's date, "MALÉ · RAIN" and the title are ivory with a
+  shadow there, the weather icon 64 pt. The phone and iPad keep the house.
+- **Locked taps**: a room opened while locked (tab or card) asks for the
+  code and then opens it (`_guarded` / `_afterUnlock`) — it used to need
+  a second tap. The home page isn't locked off; a room's controls are.
 - **Energy host**: the tablet now keeps the house's count (was the phone).
   It took the phone's once on first launch (`ENERGY_SEED_FROM`, prefs
   `energySeeded`); the phone and iPad take the tablet's at launch + daily

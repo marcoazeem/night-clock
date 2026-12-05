@@ -318,7 +318,16 @@ class _TabletFace extends StatelessWidget {
     required this.standby,
     required this.weather,
     required this.holiday,
+    this.bright = false,
   });
+
+  /// Over the home page's full-screen clip (the user, Dec 2026: "MALÉ ·
+  /// RAIN is not readable"): the labels go ivory with a soft shadow, and
+  /// the weather icon grows into the room under it.
+  final bool bright;
+
+  /// The weather icon's box: the iPad's 42, or 64 on the bright face.
+  double get _icon => (bright ? 64 : 42) * k;
 
   final double k;
   final DateTime now;
@@ -328,8 +337,8 @@ class _TabletFace extends StatelessWidget {
   final String? holiday;
 
   /// The face's height, as FaceView's: date, time, rule, weather rows.
-  static double height(double k) =>
-      k * (15 * 1.21 + 4 + 146 + 2 + 11 * 1.21 + 18 + 42);
+  static double height(double k, {bool bright = false}) =>
+      k * (15 * 1.21 + 4 + 146 + 2 + 11 * 1.21 + 18 + (bright ? 64 : 42));
 
   @override
   Widget build(BuildContext context) {
@@ -341,6 +350,15 @@ class _TabletFace extends StatelessWidget {
         ? (night ? const Color(0xFFFF4A3D) : const Color(0xFFE0BC85))
         : color;
     final w = weather;
+    final label = bright ? _ivory.withValues(alpha: 0.9) : _muted;
+    final shadow = bright
+        ? [
+            Shadow(
+              color: Colors.black.withValues(alpha: 0.8),
+              blurRadius: 8 * k,
+            ),
+          ]
+        : null;
     Widget rule(double a, double b, double c) => Container(
       height: 1,
       decoration: BoxDecoration(
@@ -366,7 +384,8 @@ class _TabletFace extends StatelessWidget {
             fontWeight: FontWeight.w500,
             letterSpacing: 4 * k,
             height: 1.21,
-            color: standby ? _ivory : _muted,
+            color: standby ? _ivory : label,
+            shadows: shadow,
           ),
         ),
         SizedBox(height: 4 * k),
@@ -416,13 +435,13 @@ class _TabletFace extends StatelessWidget {
         ),
         SizedBox(height: 18 * k),
         SizedBox(
-          height: 42 * k,
+          height: _icon,
           child: w == null
               ? null
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _meteocon(w, 42 * k, night),
+                    _meteocon(w, _icon, night),
                     SizedBox(width: 16 * k),
                     Text(
                       '${w.temp}°',
@@ -432,6 +451,7 @@ class _TabletFace extends StatelessWidget {
                         fontSize: 32 * k,
                         height: 1,
                         color: color,
+                        shadows: shadow,
                       ),
                     ),
                     SizedBox(width: 16 * k),
@@ -443,7 +463,12 @@ class _TabletFace extends StatelessWidget {
                     SizedBox(width: 16 * k),
                     Text(
                       'MALÉ · ${_conditionWord(w)}',
-                      style: _caps(11 * k, spacing: 0.27),
+                      style: _caps(
+                        (bright ? 12.5 : 11) * k,
+                        color: label,
+                        spacing: 0.27,
+                        weight: bright ? FontWeight.w500 : FontWeight.w400,
+                      ).copyWith(shadows: shadow),
                     ),
                   ],
                 ),
@@ -652,4 +677,202 @@ class _StripGraph extends CustomPainter {
 
   @override
   bool shouldRepaint(_StripGraph old) => true;
+}
+
+/// The door tablet's home page: the rooms as a 2×2 grid of suites in
+/// place of the house render (the user, Dec 2026: "replace the 3d drawing
+/// and figure a clever way to display those"). Each card reads what's on
+/// in that room at a glance — its devices as glyphs lit gold when on, a
+/// line saying what's running, and its draw now with a gold bar for its
+/// share of the house's. A room with anything on catches the light at its
+/// edge, so from across the hall you see which rooms are still going.
+class _RoomGrid extends StatelessWidget {
+  const _RoomGrid({
+    required this.rooms,
+    required this.energy,
+    required this.width,
+    required this.k,
+    required this.night,
+    required this.onOpen,
+  });
+
+  final List<Room> rooms;
+  final EnergyTracker energy;
+  final double width;
+  final double k;
+  final bool night;
+  final ValueChanged<int> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final gap = 14 * k;
+    final tile = (width - gap) / 2;
+    final states = energy.roomStates;
+    final watts = energy.roomWatts;
+    final total = watts == null || watts.isEmpty
+        ? 0.0
+        : watts.reduce((a, b) => a + b);
+    return Wrap(
+      spacing: gap,
+      runSpacing: gap,
+      children: [
+        for (final (i, r) in rooms.indexed)
+          _card(
+            i,
+            r,
+            states != null && i < states.length ? states[i] : null,
+            watts != null && i < watts.length ? watts[i] : null,
+            total,
+            tile,
+          ),
+      ],
+    );
+  }
+
+  Widget _card(
+    int i,
+    Room r,
+    RoomState? st,
+    double? w,
+    double total,
+    double tile,
+  ) {
+    final gold = _goldFor(night);
+    final fans = r.switches.where((s) => s.isFan).length;
+    // Bulbs and the wall-switch lights, as the room's summary counts them.
+    final lights = r.lights.length + r.switches.length - fans;
+    final screens = r.tvs.length + r.boxes.length;
+    final busy = st != null && !st.quiet;
+    final line = st == null
+        ? r.summary.toUpperCase()
+        : [
+            if (st.lightsOn > 0) '${st.lightsOn} OF $lights LIGHTS ON',
+            if (st.cooling > 0) 'COOLING',
+            if (st.screensOn > 0) 'TV ON',
+          ].join('  ·  ');
+    Widget glyph(Object icon, int count, bool on) => Padding(
+      padding: EdgeInsets.only(right: 14 * k),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          icon is IconData
+              ? Icon(
+                  icon,
+                  size: 17 * k,
+                  color: on ? gold : _muted.withValues(alpha: 0.7),
+                )
+              : HugeIcon(
+                  icon: icon as List<List<dynamic>>,
+                  size: 17 * k,
+                  color: on ? gold : _muted.withValues(alpha: 0.7),
+                  strokeWidth: 1.4,
+                ),
+          if (count > 1) ...[
+            SizedBox(width: 4 * k),
+            Text(
+              '$count',
+              style: TextStyle(
+                fontSize: 11 * k,
+                color: on ? gold : _muted,
+                height: 1,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+    final share = w == null || total <= 0 ? 0.0 : (w / total).clamp(0.0, 1.0);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => onOpen(i),
+      child: _LuxCard(
+        width: tile,
+        height: 150 * k,
+        radius: 22 * k,
+        lit: busy ? gold : null,
+        padding: EdgeInsets.fromLTRB(20 * k, 16 * k, 20 * k, 14 * k),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  (i + 1).toString().padLeft(2, '0'),
+                  style: _caps(10.5 * k, color: gold, spacing: 0.3),
+                ),
+                const Spacer(),
+                if (r.pin != null)
+                  Icon(Icons.lock_outline_rounded, size: 14 * k, color: _muted),
+              ],
+            ),
+            SizedBox(height: 4 * k),
+            Text(
+              r.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: _jost,
+                fontWeight: FontWeight.w300,
+                fontSize: 26 * k,
+                height: 1.15,
+                color: _ivory,
+              ),
+            ),
+            SizedBox(height: 4 * k),
+            Text(
+              line.isEmpty ? 'ALL OFF' : line,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _caps(9.5 * k, color: busy ? gold : _muted, spacing: 0.26),
+            ),
+            const Spacer(),
+            Row(
+              children: [
+                if (lights > 0)
+                  glyph(
+                    Icons.lightbulb_outline_rounded,
+                    lights,
+                    (st?.lightsOn ?? 0) > 0,
+                  ),
+                if (r.acs.isNotEmpty)
+                  glyph(
+                    Icons.ac_unit_rounded,
+                    r.acs.length,
+                    (st?.cooling ?? 0) > 0,
+                  ),
+                if (screens > 0)
+                  glyph(Icons.tv_rounded, screens, (st?.screensOn ?? 0) > 0),
+                if (fans > 0) glyph(HugeIcons.strokeRoundedFan01, fans, false),
+                const Spacer(),
+                Text(
+                  w == null ? '–' : _kw(w),
+                  style: TextStyle(
+                    fontFamily: _jost,
+                    fontWeight: FontWeight.w300,
+                    fontSize: 18 * k,
+                    height: 1,
+                    color: busy ? _ivory : _muted,
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 8 * k),
+            // Its share of the house's draw now.
+            ClipRRect(
+              borderRadius: BorderRadius.circular(1),
+              child: Stack(
+                children: [
+                  Container(height: 2, color: _ivory.withValues(alpha: 0.08)),
+                  FractionallySizedBox(
+                    widthFactor: share,
+                    child: Container(height: 2, color: gold),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

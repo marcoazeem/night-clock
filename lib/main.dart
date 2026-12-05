@@ -203,6 +203,24 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   String? _leaving;
   Timer? _leavingTimer;
 
+  /// What was tapped while locked (a room), done once the code is in —
+  /// so a room opens with one tap, not one to unlock and another to open
+  /// (the user, Dec 2026).
+  VoidCallback? _afterUnlock;
+
+  /// [go] now, or — on a locked door tablet — after the passcode.
+  void _guarded(VoidCallback go) {
+    if (!_locked) {
+      go();
+      return;
+    }
+    setState(() {
+      _afterUnlock = go;
+      _leavePin = false;
+      _unlocking = true;
+    });
+  }
+
   /// Leaving's passcode pad is up: pressing Leaving always asks for the
   /// code, locked or not (the user, Dec 2026); the right code runs it.
   bool _leavePin = false;
@@ -255,6 +273,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
     _locked = _doorPin != '';
     _unlocking = false;
     _leavePin = false;
+    _afterUnlock = null;
   }
 
   /// Leaving: every light, AC and TV in the house off, at once; a device
@@ -546,11 +565,19 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
         width: width,
         unit: homeUnit ?? unit,
         night: night,
-        onCancel: () => setState(() => _unlocking = false),
-        onUnlock: () => setState(() {
+        onCancel: () => setState(() {
           _unlocking = false;
-          _locked = false;
+          _afterUnlock = null;
         }),
+        onUnlock: () {
+          final then = _afterUnlock;
+          setState(() {
+            _unlocking = false;
+            _locked = false;
+            _afterUnlock = null;
+          });
+          then?.call();
+        },
       );
     } else if (index == null && asking != null) {
       child = PinPad(
@@ -580,7 +607,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
             night: night,
             dim: _isDark(_now),
             header: !_tablet,
-            onOpen: _openRoom,
+            onOpen: (i) => _guarded(() => _openRoom(i)),
             leaving: _doorPin == '' ? null : _leaving ?? '',
             leaveKey: _leaveKey,
             onLeave: () => setState(() {
@@ -606,16 +633,17 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
         unit: unit,
       );
     }
-    return _lockedOff(
-      AnimatedSwitcher(
-        duration: const Duration(milliseconds: 250),
-        layoutBuilder: (current, previous) => Stack(
-          alignment: Alignment.topCenter,
-          children: [...previous, ?current],
-        ),
-        child: child,
+    final switcher = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 250),
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        children: [...previous, ?current],
       ),
+      child: child,
     );
+    // The home page stays live while locked: opening a room and Leaving
+    // ask for the code themselves; a room's controls are locked off.
+    return index == null ? switcher : _lockedOff(switcher);
   }
 
   /// While the door tablet is locked, [child] can be looked at (and
@@ -710,7 +738,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
           tab(
             r.name.split(' ').first.toUpperCase(),
             _room == i || _asking == i,
-            () => _openRoom(i),
+            () => _guarded(() => _openRoom(i)),
           ),
       ],
     );
@@ -732,7 +760,8 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
     final tabsH = (_rooms.length > 1 ? 60 : 24) * k;
     final top = 78 * k, bottom = h - tabsH;
     final colW = min(450 * k, (w * 0.44).floorToDouble());
-    final faceH = _TabletFace.height(k);
+    final home = _room == null && _asking == null;
+    final faceH = _TabletFace.height(k, bright: home);
     final stripH = _EnergyStrip.height(k);
     final room = _asking == null ? _room : null;
     final strip = room != null;
@@ -783,7 +812,6 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
           ),
         );
 
-    final home = _room == null && _asking == null;
     return Stack(
       children: [
         // On the home page the clip fills the whole screen (the user,
@@ -850,7 +878,11 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
               Expanded(
                 child: Text(
                   (title ?? '').toUpperCase(),
-                  style: _caps(12 * k, spacing: 0.33),
+                  style: _caps(
+                    12 * k,
+                    color: home ? _ivory.withValues(alpha: 0.9) : _muted,
+                    spacing: 0.33,
+                  ),
                 ),
               ),
               if (_doorPin != '')
@@ -890,6 +922,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
             standby: _standby,
             weather: _weather,
             holiday: holiday,
+            bright: home,
           ),
         ),
         if (strip && _energy.enabled)
@@ -925,30 +958,28 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
             right: 0,
             bottom: 0,
             height: 60 * k,
-            child: _lockedOff(
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  tab(
+                    'Home',
+                    _room == null && _asking == null,
+                    () => setState(() {
+                      _room = null;
+                      _asking = null;
+                      _unlocking = false;
+                      _leavePin = false;
+                    }),
+                  ),
+                  for (final (i, r) in _rooms.indexed)
                     tab(
-                      'Home',
-                      _room == null && _asking == null,
-                      () => setState(() {
-                        _room = null;
-                        _asking = null;
-                        _unlocking = false;
-                        _leavePin = false;
-                      }),
+                      r.name,
+                      _room == i || _asking == i,
+                      () => _guarded(() => _openRoom(i)),
                     ),
-                    for (final (i, r) in _rooms.indexed)
-                      tab(
-                        r.name,
-                        _room == i || _asking == i,
-                        () => _openRoom(i),
-                      ),
-                  ],
-                ),
+                ],
               ),
             ),
           ),
@@ -1191,9 +1222,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                     stops: [0, timeEnd, solid, shade, 0.93, 1],
                     alphas: [0, 0.22, 1, 1, energyLine == null ? 0.1 : 0.3, 0],
                   );
-              final tabs = _rooms.length > 1
-                  ? _lockedOff(_roomTabs(s, night))
-                  : null;
+              final tabs = _rooms.length > 1 ? _roomTabs(s, night) : null;
               final unit = barSpan * 0.034;
 
               _tablet = landscape && barSpan >= 600;
@@ -1600,6 +1629,11 @@ class _GlowCard extends StatelessWidget {
             duration: const Duration(milliseconds: 400),
             padding: EdgeInsets.all(unit * padding),
             decoration: BoxDecoration(
+              // Over the tablet's full-screen clip the flat cards get a dark
+              // backing, so they read (the user, Dec 2026).
+              color: standby && _tablet
+                  ? Colors.black.withValues(alpha: 0.72)
+                  : null,
               gradient: standby
                   ? null
                   : LinearGradient(
@@ -2245,23 +2279,36 @@ class HomePanel extends StatelessWidget {
           if (leaving != null) ...[_leavingButton(), SizedBox(height: gap)],
           ListenableBuilder(
             listenable: energy,
-            builder: (context, _) => _HouseView(
-              rooms: rooms,
-              here: here,
-              states: energy.roomStates,
-              width: width,
-              unit: u,
-              night: night,
-              dim: dim,
-              onOpen: onOpen,
-              image:
-                  blueprint ??
-                  const ResizeImage(
-                    AssetImage('assets/images/blueprint.png'),
-                    width: 900,
+            // A little smaller on the tablet (the user, Dec 2026), so the
+            // counts and the energy card come up under it.
+            builder: (context, _) => _tablet
+                ? _RoomGrid(
+                    rooms: rooms,
+                    energy: energy,
+                    width: width,
+                    k: u / 19.3,
+                    night: night,
+                    onOpen: onOpen,
+                  )
+                : Center(
+                    child: _HouseView(
+                      rooms: rooms,
+                      here: here,
+                      states: energy.roomStates,
+                      width: _tablet ? width * 0.78 : width,
+                      unit: u,
+                      night: night,
+                      dim: dim,
+                      onOpen: onOpen,
+                      image:
+                          blueprint ??
+                          const ResizeImage(
+                            AssetImage('assets/images/blueprint.png'),
+                            width: 900,
+                          ),
+                      cards: (indices) => _cards(indices, amber),
+                    ),
                   ),
-              cards: (indices) => _cards(indices, amber),
-            ),
           ),
           SizedBox(height: gap),
           ListenableBuilder(
