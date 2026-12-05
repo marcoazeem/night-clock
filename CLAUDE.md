@@ -90,8 +90,8 @@ below. The old rule "one font, two colours, spare" no longer holds.
   shadow there, the weather icon 64 pt. The phone and iPad keep the house.
   The home cards are frosted glass on the tablet (`_LuxCard(glass:)`,
   `_frost` in _GlowCard: blur 14 under black 0.45 — the user wanted them
-  "a little transparent but readable"); the top bar says "WELCOME TO 3B"
-  on the home page (the flat's number; the tab stays "Home").
+  "a little transparent but readable"); the top bar says "WELCOME TO OUR HOME"
+  on the home page (the tab stays "Home"). Blur cost measured: ~5–10% of one core (`NO_BLUR` define to compare).
 - **Energy host**: the tablet now keeps the house's count (was the phone).
   It took the phone's once on first launch (`ENERGY_SEED_FROM`, prefs
   `energySeeded`); the phone and iPad take the tablet's at launch + daily

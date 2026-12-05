@@ -93,6 +93,19 @@ class _LuxCard extends StatelessWidget {
         : lit != null
         ? [lit.withValues(alpha: 0.62), lit.withValues(alpha: 0.1)]
         : [_ivory.withValues(alpha: 0.24), _ivory.withValues(alpha: 0.05)];
+    if (glass && const bool.fromEnvironment('NO_BLUR')) {
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 400),
+        width: width,
+        height: height,
+        padding: padding,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(radius),
+          color: Colors.black.withValues(alpha: 0.55),
+        ),
+        child: child,
+      );
+    }
     if (glass) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(radius),

@@ -896,7 +896,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                 // The home page greets whoever's at the door (the user,
                 // Dec 2026).
                 child: Text(
-                  (home ? 'Welcome to 3B' : title ?? '').toUpperCase(),
+                  (home ? 'Welcome to our home' : title ?? '').toUpperCase(),
                   style: _caps(
                     12 * k,
                     color: home ? _ivory.withValues(alpha: 0.9) : _muted,
@@ -1683,7 +1683,8 @@ class _GlowCard extends StatelessWidget {
 }
 
 /// [child] over a blur of what's behind it, when [on] (the tablet).
-Widget _frost(bool on, Widget child) => on
+Widget _frost(bool on, Widget child) =>
+    on && !const bool.fromEnvironment('NO_BLUR')
     ? BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
         child: child,
