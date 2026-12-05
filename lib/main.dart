@@ -741,10 +741,39 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
           ),
         );
 
+    final home = _room == null && _asking == null;
     return Stack(
       children: [
-        // The picture, the whole column.
-        Positioned(
+        // On the home page the clip fills the whole screen (the user,
+        // Dec 2026), under a dark wash so the clock and the house read.
+        if (home) ...[
+          Positioned.fill(
+            child: _LuxPicture(
+              clip: clip,
+              standby: false,
+              night: night,
+              still: false,
+              stops: const [0, 0.15, 0.85, 1],
+              alphas: const [0.55, 1, 1, 0.55],
+            ),
+          ),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.black.withValues(alpha: 0.15),
+                      Colors.black.withValues(alpha: 0.45),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+        // In a room, the picture fills the clock column (as the iPad).
+        if (!home) Positioned(
           left: 0,
           top: picTop,
           width: colW,
