@@ -30,10 +30,7 @@ Future<List<String>> fetchHolidays() async {
 
 List<String> parseHolidays(String ics) {
   // Unfold: a line starting with a space continues the one before.
-  final lines = ics
-      .replaceAll('\r\n', '\n')
-      .replaceAll('\n ', '')
-      .split('\n');
+  final lines = ics.replaceAll('\r\n', '\n').replaceAll('\n ', '').split('\n');
   final out = <String>[];
   String? date, name;
   for (final line in lines) {
@@ -73,11 +70,17 @@ String? holidayLine(List<String> entries, DateTime now) {
         d = int.tryParse(e.substring(6, 8));
     if (y == null || m == null || d == null) continue;
     // Calendar days (UTC dates dodge any daylight-saving hour).
-    final n = DateTime.utc(y, m, d)
-        .difference(DateTime.utc(today.year, today.month, today.day))
-        .inDays;
+    final n = DateTime.utc(
+      y,
+      m,
+      d,
+    ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
     if (n > holidayDays) return null;
-    final when = n == 0 ? 'today' : n == 1 ? 'tomorrow' : 'in $n days';
+    final when = n == 0
+        ? 'today'
+        : n == 1
+        ? 'tomorrow'
+        : 'in $n days';
     return '${e.substring(9)}  ·  $when'.toUpperCase();
   }
   return null;

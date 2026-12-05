@@ -58,6 +58,19 @@ below. The old rule "one font, two colours, spare" no longer holds.
 - **Leaving** (home page, door tablet only): every light, AC and TV in
   every room off (`_leave`; Hisense only if on, boxes only if on); the
   first tap asks for a second (someone may be asleep), and it locks after.
+- **Layout = the iPad's** (the user: "same as the ipad", it looked
+  "enlarged" with the phone's sizes scaled ×1.95): `_tablet` (landscape,
+  short side ≥ 600) switches the screen to `_tabletBody` — a port of
+  ClockViewController's luxury layout at the iPad's points × k (short side
+  / 768): full-width top bar (title + padlock), clock column `_TabletFace`
+  (FaceView: date Inter Medium 15, Jost 142, "MALÉ · SUNNY"), the picture
+  filling the column with its right edge fading, `_EnergyStrip` (Lux.m's
+  NCEnergyStrip + graph) in a room, full-width tabs with full room names.
+  The panels take iPad sizes through `_d(s, phone, pad)` (Panel.m's
+  kLightH 150, kDimmerH 56 …); home unit 19.3·k; no HOME card. No drift
+  (LCD). The phone's layout is untouched (`_tablet` false).
+- **Animated always** (the user: "this will be outside"): the tablet's
+  picture plays at every hour and through standby — no grey still.
 - **Energy host**: the tablet now keeps the house's count (was the phone).
   It took the phone's once on first launch (`ENERGY_SEED_FROM`, prefs
   `energySeeded`); the phone and iPad take the tablet's at launch + daily

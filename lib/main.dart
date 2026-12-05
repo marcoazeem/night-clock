@@ -503,6 +503,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
     required bool night,
     required double width,
     required double unit,
+    double? homeUnit,
   }) {
     final index = _room;
     final asking = _asking;
@@ -520,7 +521,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
           pin: _doorPin,
         ),
         width: width,
-        unit: unit,
+        unit: homeUnit ?? unit,
         night: night,
         onCancel: () => setState(() => _unlocking = false),
         onUnlock: () => setState(() {
@@ -533,7 +534,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
         key: ValueKey('pin$asking'),
         room: _rooms[asking],
         width: width,
-        unit: unit,
+        unit: homeUnit ?? unit,
         night: night,
         onCancel: () => setState(() => _asking = null),
         onUnlock: () => setState(() {
@@ -552,9 +553,10 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
             here: _homeRoom,
             energy: _energy,
             width: width,
-            unit: unit,
+            unit: homeUnit ?? unit,
             night: night,
             dim: _isDark(_now),
+            header: !_tablet,
             onOpen: _openRoom,
             leaving: _doorPin == '' ? null : _leaving ?? '',
             onLeave: _leave,
@@ -667,6 +669,215 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
             r.name.split(' ').first.toUpperCase(),
             _room == i || _asking == i,
             () => _openRoom(i),
+          ),
+      ],
+    );
+  }
+
+  /// The door tablet's screen: the iPad's luxury layout
+  /// (ClockViewController's viewDidLayoutSubviews), its points times [k].
+  Widget _tabletBody({
+    required double w,
+    required double h,
+    required bool night,
+    required Color clockColor,
+    required String clip,
+    required String? holiday,
+    required String? title,
+  }) {
+    final k = min(w, h) / 768;
+    final pad = 36 * k;
+    final tabsH = (_rooms.length > 1 ? 60 : 24) * k;
+    final top = 78 * k, bottom = h - tabsH;
+    final colW = min(450 * k, (w * 0.44).floorToDouble());
+    final faceH = _TabletFace.height(k);
+    final stripH = _EnergyStrip.height(k);
+    final room = _asking == null ? _room : null;
+    final strip = room != null;
+    // The picture fills the column: faint behind the time, full under the
+    // weather, dim behind the bill, gone at the foot (as the iPad).
+    final picTop = top - 10 * k, picH = max(1.0, bottom - picTop);
+    final lift = 64 * k;
+    final timeEnd = min(0.5, (top + faceH * 0.62 - picTop) / picH);
+    final solid = min(0.6, (top + faceH + 40 * k - picTop) / picH);
+    final shade = strip
+        ? max(solid + 0.05, (bottom - stripH - lift - 30 * k - picTop) / picH)
+        : 0.8;
+    final under = strip
+        ? min(0.97, max(shade + 0.02, (bottom - lift - picTop) / picH))
+        : 0.94;
+    final gold = _goldFor(night);
+    final panelW = w - pad - (colW + pad);
+
+    Widget tab(String label, bool active, VoidCallback onTap) =>
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24 * k),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  label.toUpperCase(),
+                  style: _caps(
+                    10.5 * k,
+                    color: active ? _ivory : _muted,
+                    spacing: 0.29,
+                    weight: active ? FontWeight.w500 : FontWeight.w400,
+                  ),
+                ),
+                SizedBox(height: 7 * k),
+                Container(
+                  width: 3 * k,
+                  height: 3 * k,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: active ? gold : Colors.transparent,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+    return Stack(
+      children: [
+        // The picture, the whole column.
+        Positioned(
+          left: 0,
+          top: picTop,
+          width: colW,
+          height: picH,
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (r) => const LinearGradient(
+              colors: [Colors.black, Colors.black, Colors.transparent],
+              stops: [0, 0.72, 1],
+            ).createShader(r),
+            // By the door, not a bed (the user, Dec 2026): the clip plays
+            // at every hour and through standby — no grey still after dark.
+            child: _LuxPicture(
+              clip: clip,
+              standby: false,
+              night: night,
+              still: false,
+              stops: [0, timeEnd, solid, shade, under, 1],
+              alphas: [0, 0.22, 1, 1, strip ? 0.32 : 0.1, 0],
+            ),
+          ),
+        ),
+        // The top bar: the page's name; the padlock on the door tablet.
+        Positioned(
+          left: pad,
+          right: pad,
+          top: 26 * k,
+          height: 26 * k,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  (title ?? '').toUpperCase(),
+                  style: _caps(12 * k, spacing: 0.33),
+                ),
+              ),
+              if (_doorPin != '')
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() {
+                    if (_locked) {
+                      _unlocking = !_unlocking;
+                    } else {
+                      _lock();
+                    }
+                  }),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6 * k),
+                    child: Icon(
+                      _locked
+                          ? Icons.lock_outline_rounded
+                          : Icons.lock_open_rounded,
+                      size: 18 * k,
+                      color: _locked ? _muted : gold,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Positioned(
+          left: pad,
+          top: top,
+          width: colW - pad,
+          height: faceH + 2 * k, // text line boxes round up a hair
+          child: _TabletFace(
+            k: k,
+            now: _now,
+            color: clockColor,
+            night: night,
+            standby: _standby,
+            weather: _weather,
+            holiday: holiday,
+          ),
+        ),
+        if (strip && _energy.enabled)
+          Positioned(
+            left: pad,
+            top: bottom - stripH - lift,
+            width: colW - pad,
+            height: stripH,
+            child: _EnergyStrip(
+              energy: _energy,
+              room: room,
+              k: k,
+              night: night,
+            ),
+          ),
+        Positioned(
+          left: colW + pad,
+          top: top,
+          width: panelW,
+          height: bottom - top,
+          child: SingleChildScrollView(
+            child: _panel(
+              night: night,
+              width: panelW,
+              unit: k * 411 * 0.034,
+              homeUnit: 19.3 * k,
+            ),
+          ),
+        ),
+        if (_rooms.length > 1)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 60 * k,
+            child: _lockedOff(
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    tab(
+                      'Home',
+                      _room == null && _asking == null,
+                      () => setState(() {
+                        _room = null;
+                        _asking = null;
+                        _unlocking = false;
+                      }),
+                    ),
+                    for (final (i, r) in _rooms.indexed)
+                      tab(
+                        r.name,
+                        _room == i || _asking == i,
+                        () => _openRoom(i),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           ),
       ],
     );
@@ -912,8 +1123,19 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                   : null;
               final unit = barSpan * 0.034;
 
+              _tablet = landscape && barSpan >= 600;
               final Widget body;
-              if (landscape) {
+              if (_tablet) {
+                body = _tabletBody(
+                  w: w,
+                  h: h,
+                  night: night,
+                  clockColor: clockColor,
+                  clip: clip,
+                  holiday: holiday,
+                  title: title,
+                );
+              } else if (landscape) {
                 final left = w * 0.42;
                 final panelWidth = w - 2 * (driftX + pad) - left - 20 * s;
                 body = Row(
@@ -1011,18 +1233,26 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                   child: Stack(
                     children: [
                       // A plain jump, once a minute.
-                      Transform.translate(
-                        offset: Offset(_drift.dx * driftX, _drift.dy * driftY),
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            driftX + pad,
-                            driftY + pad,
-                            driftX + pad,
-                            driftY + 2 * s,
+                      // The tablet is an LCD: no burn-in drift, and it lays
+                      // itself out edge to edge, like the iPad.
+                      if (_tablet)
+                        Positioned.fill(child: body)
+                      else
+                        Transform.translate(
+                          offset: Offset(
+                            _drift.dx * driftX,
+                            _drift.dy * driftY,
                           ),
-                          child: body,
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              driftX + pad,
+                              driftY + pad,
+                              driftX + pad,
+                              driftY + 2 * s,
+                            ),
+                            child: body,
+                          ),
                         ),
-                      ),
                       if (_dimFrom != null)
                         Positioned(
                           left: 0,
@@ -1081,6 +1311,16 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
     );
   }
 }
+
+/// The door tablet's layout (a screen whose short side is 600+ logical
+/// px): the iPad's, at the iPad's point sizes (Dec 2026 — the user wanted
+/// the tablet to look just like the iPad; the phone's sizes scaled up to
+/// it read enlarged). Set by ClockScreen's build before the panels build.
+bool _tablet = false;
+
+/// A size in the panel: the phone mock-up's [phone] px, or the iPad's
+/// [pad] pt on the tablet, times [s].
+double _d(double s, double phone, double pad) => (_tablet ? pad : phone) * s;
 
 // ── Dashboard palette ──────────────────────────────────────────────────────
 // Every device keeps its own colour, faint while off and glowing while on,
@@ -1861,7 +2101,12 @@ class HomePanel extends StatelessWidget {
     this.blueprint,
     this.leaving,
     this.onLeave,
+    this.header = true,
   });
+
+  /// The HOME card at the top (the tablet, like the iPad, has none — the
+  /// top bar names the page).
+  final bool header;
 
   final List<Room> rooms;
   final EnergyTracker energy;
@@ -1905,14 +2150,16 @@ class HomePanel extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _PanelHeader(
-            unit: u,
-            night: night,
-            title: 'HOME',
-            subtitle: '${rooms.length} rooms',
-            icon: Icons.home_rounded,
-          ),
-          SizedBox(height: gap),
+          if (header) ...[
+            _PanelHeader(
+              unit: u,
+              night: night,
+              title: 'HOME',
+              subtitle: '${rooms.length} rooms',
+              icon: Icons.home_rounded,
+            ),
+            SizedBox(height: gap),
+          ],
           if (leaving != null) ...[_leavingButton(), SizedBox(height: gap)],
           ListenableBuilder(
             listenable: energy,
@@ -1963,7 +2210,8 @@ class HomePanel extends StatelessWidget {
   /// The first tap asks for a second (red edge), then it runs.
   Widget _leavingButton() {
     final u = unit;
-    final s = u / (411 * 0.034);
+    // The tablet's home unit is the iPad's (19.3 pt at k = 1).
+    final s = _tablet ? u / 19.3 : u / (411 * 0.034);
     final state = leaving;
     final gold = _goldFor(night);
     final confirm = state == 'confirm';
@@ -4362,10 +4610,10 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final s = _s;
-    final gap = 10 * s;
+    final gap = _d(s, 10, 14);
     final gold = _goldFor(widget.night);
-    final half = (widget.width - 12 * s) / 2;
-    final third = (widget.width - 2 * 8 * s) / 3;
+    final half = (widget.width - _d(s, 12, 14)) / 2;
+    final third = (widget.width - 2 * _d(s, 8, 10)) / 3;
     final empty =
         widget.lights.isEmpty &&
         widget.acs.isEmpty &&
@@ -4412,7 +4660,7 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
               Expanded(
                 child: Text(
                   widget.lights.isNotEmpty ? 'LIGHTS' : '',
-                  style: _caps(9.5 * s, spacing: 0.32),
+                  style: _caps(_d(s, 9.5, 10.5), spacing: 0.32),
                 ),
               ),
               if (_hasScenes) ...[
@@ -4430,10 +4678,10 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
                 style: _caps(10 * s, spacing: 0.3),
               ),
             ),
-          SizedBox(height: 4 * s),
+          SizedBox(height: _d(s, 4, 14)),
           Wrap(
-            spacing: 12 * s,
-            runSpacing: 12 * s,
+            spacing: _d(s, 12, 14),
+            runSpacing: _d(s, 12, 14),
             children: [for (final light in widget.lights) _tile(light, half)],
           ),
           if (widget.lights.any((l) => l.dimmable)) ...[
@@ -4443,8 +4691,8 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
           if (widget.switches.isNotEmpty) ...[
             SizedBox(height: gap),
             Wrap(
-              spacing: 8 * s,
-              runSpacing: 8 * s,
+              spacing: _d(s, 8, 10),
+              runSpacing: _d(s, 8, 10),
               children: [
                 for (final sw in [
                   ...widget.switches.where((s) => s.isFan),
@@ -4455,7 +4703,7 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
             ),
           ],
           for (final ac in widget.acs) ...[
-            SizedBox(height: 12 * s),
+            SizedBox(height: _d(s, 12, 14)),
             AcPanel(
               ac: ac,
               wide: true,
@@ -4513,21 +4761,27 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
           : null,
       child: _LuxCard(
         width: width,
-        height: 108 * s,
-        radius: 20 * s,
+        height: _d(s, 108, 150),
+        radius: _d(s, 20, 24),
         lit: lit ? gold : null,
         alert: offline,
-        padding: EdgeInsets.fromLTRB(18 * s, 16 * s, 16 * s, 14 * s),
+        padding: EdgeInsets.fromLTRB(
+          _d(s, 18, 24),
+          _d(s, 16, 22),
+          _d(s, 16, 24),
+          _d(s, 14, 22),
+        ),
         child: Stack(
           children: [
-            if (lit) Positioned(top: 0, right: 0, child: _luxDot(gold, 5 * s)),
+            if (lit)
+              Positioned(top: 0, right: 0, child: _luxDot(gold, _d(s, 5, 6))),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 HugeIcon(
                   icon: HugeIcons.strokeRoundedBulb,
-                  size: 26 * s,
+                  size: _d(s, 26, 36),
                   color: lit ? gold : _muted,
                   strokeWidth: 1.2,
                 ),
@@ -4540,16 +4794,16 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: _ivory,
-                        fontSize: 15 * s,
+                        fontSize: _d(s, 15, 18),
                         fontWeight: FontWeight.w400,
                         height: 1.2,
                       ),
                     ),
-                    SizedBox(height: 4 * s),
+                    SizedBox(height: _d(s, 4, 5)),
                     Text(
                       status,
                       style: _caps(
-                        9.5 * s,
+                        _d(s, 9.5, 10.5),
                         color: offline
                             ? _red
                             : lit
@@ -4593,9 +4847,9 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
             (a, b) => (a - level).abs() <= (b - level).abs() ? a : b,
           );
     return _LuxCard(
-      height: 46 * s,
-      radius: 23 * s,
-      padding: EdgeInsets.only(left: 18 * s, right: 6 * s),
+      height: _d(s, 46, 56),
+      radius: _d(s, 23, 28),
+      padding: EdgeInsets.only(left: _d(s, 18, 26), right: _d(s, 6, 12)),
       child: Row(
         children: [
           Expanded(
@@ -4615,14 +4869,18 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
                       light.name.toUpperCase(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: _caps(9.5 * s, color: gold, spacing: 0.3),
+                      style: _caps(
+                        _d(s, 9.5, 10.5),
+                        color: gold,
+                        spacing: 0.33,
+                      ),
                     ),
                   ),
                   if (dimmable.length > 1) ...[
                     SizedBox(width: 4 * s),
                     Icon(
                       Icons.unfold_more_rounded,
-                      size: 13 * s,
+                      size: _d(s, 13, 13),
                       color: _muted,
                     ),
                   ],
@@ -4641,8 +4899,8 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
                       LightState(true, pct, state.kelvin),
                     ),
               child: SizedBox(
-                width: (pct == 100 ? 52 : 44) * s,
-                height: 44 * s,
+                width: pct == 100 ? _d(s, 52, 70) : _d(s, 44, 64),
+                height: _d(s, 44, 48),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -4650,17 +4908,17 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
                       '$pct',
                       style: TextStyle(
                         color: on && pct == nearest ? _ivory : _muted,
-                        fontSize: 13 * s,
+                        fontSize: _d(s, 13, 15),
                         fontWeight: on && pct == nearest
                             ? FontWeight.w400
                             : FontWeight.w300,
                         letterSpacing: s,
                       ),
                     ),
-                    SizedBox(height: 5 * s),
+                    SizedBox(height: _d(s, 5, 6)),
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 300),
-                      width: 18 * s,
+                      width: _d(s, 18, 22),
                       height: 1,
                       decoration: BoxDecoration(
                         color: on && pct == nearest ? gold : Colors.transparent,
@@ -4730,14 +4988,19 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
       opacity: sw.isSetUp ? 1 : 0.6,
       child: _LuxCard(
         width: width,
-        height: 48 * s,
-        radius: 16 * s,
+        height: _d(s, 48, 56),
+        radius: _d(s, 16, 18),
         padding: EdgeInsets.symmetric(horizontal: 8 * s),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            HugeIcon(icon: icon, size: 17 * s, color: _muted, strokeWidth: 1.2),
-            SizedBox(width: 7 * s),
+            HugeIcon(
+              icon: icon,
+              size: _d(s, 17, 20),
+              color: _muted,
+              strokeWidth: 1.2,
+            ),
+            SizedBox(width: _d(s, 7, 10)),
             Flexible(
               child: Text(
                 _shortName(sw.name),
@@ -4745,7 +5008,7 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: _muted,
-                  fontSize: 11 * s,
+                  fontSize: _d(s, 11, 12),
                   fontWeight: FontWeight.w400,
                 ),
               ),
@@ -4788,7 +5051,7 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
 
     Widget volume(IconData icon, String hisenseKey, String adbKey) => _luxIcon(
       icon,
-      19 * s,
+      _d(s, 19, 16),
       volumeLive
           ? _ivory.withValues(alpha: 0.8)
           : _muted.withValues(alpha: 0.5),
@@ -4801,14 +5064,14 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
                 await box!.sendKey(await _loadAdbKey(), adbKey);
               } catch (_) {}
             },
-      box: 54 * s,
+      box: _d(s, 54, 48),
     );
 
     return _LuxCard(
-      height: 62 * s,
-      radius: 31 * s,
+      height: _d(s, 62, 56),
+      radius: _d(s, 31, 28),
       lit: tvOn || boxOn ? gold : null,
-      padding: EdgeInsets.only(left: 18 * s, right: 4 * s),
+      padding: EdgeInsets.only(left: _d(s, 18, 26), right: _d(s, 4, 10)),
       child: Row(
         children: [
           Expanded(
@@ -4817,7 +5080,7 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: _caps(
-                9.5 * s,
+                _d(s, 9.5, 10.5),
                 color: boxProblem != null ? _red : _muted,
                 spacing: 0.28,
               ),
@@ -4844,8 +5107,8 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
                     }
                   : () => tv.sendKey('KEY_OK').catchError((_) {}),
               child: Container(
-                width: 48 * s,
-                height: 48 * s,
+                width: _d(s, 48, 42),
+                height: _d(s, 48, 42),
                 margin: EdgeInsets.symmetric(horizontal: 4 * s),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
@@ -4855,7 +5118,7 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
                 ),
                 child: Icon(
                   Icons.play_arrow_outlined,
-                  size: 21 * s,
+                  size: _d(s, 21, 14),
                   color: tvOn ? gold : gold.withValues(alpha: 0.35),
                 ),
               ),
@@ -4863,20 +5126,20 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
           if (box != null)
             _luxIcon(
               Icons.power_settings_new_rounded,
-              21 * s,
+              _d(s, 21, 18),
               boxOn ? gold : _muted,
               boxKnown ? () => _toggleBox(box) : null,
-              box: 54 * s,
+              box: _d(s, 54, 48),
             ),
           if (tv != null)
             _luxIcon(
               box != null
                   ? Icons.tv_outlined
                   : Icons.power_settings_new_rounded,
-              21 * s,
+              _d(s, 21, 18),
               tvOn ? gold : _muted,
               tvKnown ? () => _toggleTv(tv) : null,
-              box: 54 * s,
+              box: _d(s, 54, 48),
             ),
         ],
       ),
@@ -5049,10 +5312,10 @@ class _AcPanelState extends State<AcPanel> with WidgetsBindingObserver {
     return _LuxCard(
       width: widget.width,
       height: 96 * s,
-      radius: 20 * s,
+      radius: _d(s, 20, 24),
       lit: on && !_offline ? gold : null,
       alert: _offline,
-      padding: EdgeInsets.only(left: 18 * s, right: 4 * s),
+      padding: EdgeInsets.only(left: _d(s, 18, 26), right: _d(s, 4, 12)),
       child: Row(
         children: [
           Expanded(
@@ -5060,20 +5323,20 @@ class _AcPanelState extends State<AcPanel> with WidgetsBindingObserver {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('AIR CON', style: _caps(9.5 * s, spacing: 0.32)),
-                SizedBox(height: 3 * s),
+                Text('AIR CON', style: _caps(_d(s, 9.5, 10.5), spacing: 0.33)),
+                SizedBox(height: _d(s, 3, 5)),
                 Text(
                   widget.ac.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: _ivory,
-                    fontSize: 14 * s,
+                    fontSize: _d(s, 14, 17),
                     fontWeight: FontWeight.w400,
                     height: 1.2,
                   ),
                 ),
-                SizedBox(height: 3 * s),
+                SizedBox(height: _d(s, 3, 5)),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
@@ -5081,7 +5344,7 @@ class _AcPanelState extends State<AcPanel> with WidgetsBindingObserver {
                     status,
                     maxLines: 1,
                     style: _caps(
-                      9 * s,
+                      _d(s, 9, 10),
                       color: _offline
                           ? _red
                           : on
@@ -5096,20 +5359,20 @@ class _AcPanelState extends State<AcPanel> with WidgetsBindingObserver {
           ),
           _luxIcon(
             Icons.remove,
-            20 * s,
+            _d(s, 20, 18),
             ink,
             live ? () => _dial(temp - 1) : null,
-            box: 58 * s,
+            box: _d(s, 58, 52),
           ),
           SizedBox(
-            width: 70 * s,
+            width: _d(s, 70, 84),
             child: Text(
               '$temp°',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: _jost,
                 fontWeight: FontWeight.w300,
-                fontSize: 40 * s,
+                fontSize: _d(s, 40, 48),
                 height: 1,
                 color: on ? _ivory : _ivory.withValues(alpha: 0.6),
               ),
@@ -5117,17 +5380,17 @@ class _AcPanelState extends State<AcPanel> with WidgetsBindingObserver {
           ),
           _luxIcon(
             Icons.add,
-            20 * s,
+            _d(s, 20, 18),
             ink,
             live ? () => _dial(temp + 1) : null,
-            box: 58 * s,
+            box: _d(s, 58, 52),
           ),
           _luxIcon(
             Icons.power_settings_new_rounded,
-            22 * s,
+            _d(s, 22, 20),
             on ? gold : ink,
             live ? _togglePower : null,
-            box: 58 * s,
+            box: _d(s, 58, 52),
           ),
         ],
       ),

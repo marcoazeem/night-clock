@@ -320,9 +320,12 @@ class MiLight extends Light {
       // the whole reading.
       int? k;
       try {
-        k = ((await _properties('get_properties', [
-          {'did': 'ct', 'siid': 2, 'piid': 3},
-        ]))[0] as num?)?.toInt();
+        k =
+            ((await _properties('get_properties', [
+                      {'did': 'ct', 'siid': 2, 'piid': 3},
+                    ]))[0]
+                    as num?)
+                ?.toInt();
       } on LightException {
         k = null;
       }
@@ -509,9 +512,7 @@ class SonoffSwitch {
 /// "Fan 1, Ceiling 1, Hanging Light=192.168.1.70" — names, each with an
 /// optional address.
 List<SonoffSwitch> configuredSwitches() => [
-  for (final part in const String.fromEnvironment(
-    'SONOFF_SWITCHES',
-  ).split(','))
+  for (final part in const String.fromEnvironment('SONOFF_SWITCHES').split(','))
     if (part.split('=').first.trim().isNotEmpty)
       SonoffSwitch(
         part.split('=').first.trim(),

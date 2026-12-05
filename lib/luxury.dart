@@ -283,3 +283,373 @@ Widget _luxIcon(
     child: Icon(icon, size: size, color: color, weight: 200),
   ),
 );
+
+// ── The door tablet: the iPad's layout (Dec 2026) ────────────────────────
+// The tablet copies the iPad's luxury screen (ClockViewController,
+// FaceView, Lux.m) at its point sizes times [k] (the short side / 768):
+// a top bar across the screen, the clock column on the left with the
+// picture filling it and the energy strip in its foot, the controls on the
+// right, the room tabs across the foot.
+
+/// The weather in a word, as the iPad's face has it ("MALÉ · SUNNY").
+String _conditionWord(Weather w) {
+  final c = w.code;
+  if (const bool.fromEnvironment('FORCE_RAIN')) return 'RAIN';
+  if (c >= 95) return 'STORM';
+  if (c >= 85 || (c >= 71 && c <= 77)) return 'SNOW';
+  if (c >= 61) return 'RAIN';
+  if (c >= 51) return 'DRIZZLE';
+  if (w.raining) return 'RAIN';
+  if (c >= 45) return 'FOG';
+  if (c == 3) return 'CLOUDY';
+  if (c == 2) return 'PARTLY CLOUDY';
+  return w.isDay ? 'SUNNY' : 'CLEAR';
+}
+
+/// The iPad's face (FaceView): the date, the time in Jost ExtraLight 142,
+/// the hairline (carrying the next holiday), then icon · temperature |
+/// MALÉ · SUNNY.
+class _TabletFace extends StatelessWidget {
+  const _TabletFace({
+    required this.k,
+    required this.now,
+    required this.color,
+    required this.night,
+    required this.standby,
+    required this.weather,
+    required this.holiday,
+  });
+
+  final double k;
+  final DateTime now;
+  final Color color;
+  final bool night, standby;
+  final Weather? weather;
+  final String? holiday;
+
+  /// The face's height, as FaceView's: date, time, rule, weather rows.
+  static double height(double k) =>
+      k * (15 * 1.21 + 4 + 146 + 2 + 11 * 1.21 + 18 + 42);
+
+  @override
+  Widget build(BuildContext context) {
+    final hh = now.hour.toString().padLeft(2, '0');
+    final mm = now.minute.toString().padLeft(2, '0');
+    // Dimmed, the thin ivory is hard to read: the time goes red at night,
+    // gold by day, in Jost Light (as the iPad, 10 Nov 2026).
+    final time = standby
+        ? (night ? const Color(0xFFFF4A3D) : const Color(0xFFE0BC85))
+        : color;
+    final w = weather;
+    Widget rule(double a, double b, double c) => Container(
+      height: 1,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            _ivory.withValues(alpha: a),
+            _ivory.withValues(alpha: b),
+            _ivory.withValues(alpha: c),
+          ],
+        ),
+      ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '${_weekdaysFull[now.weekday - 1]} · ${now.day} '
+                  '${_monthsFull[now.month - 1]}'
+              .toUpperCase(),
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: 15 * k,
+            fontWeight: FontWeight.w500,
+            letterSpacing: 4 * k,
+            height: 1.21,
+            color: standby ? _ivory : _muted,
+          ),
+        ),
+        SizedBox(height: 4 * k),
+        SizedBox(
+          height: 146 * k,
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '$hh:$mm',
+                style: TextStyle(
+                  fontFamily: _jost,
+                  fontWeight: standby ? FontWeight.w300 : FontWeight.w200,
+                  fontSize: 142 * k,
+                  height: 1,
+                  letterSpacing: 3 * k,
+                  color: time,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+        ),
+        SizedBox(height: 2 * k),
+        SizedBox(
+          height: 11 * 1.21 * k,
+          child: Row(
+            children: [
+              Expanded(child: rule(0, 0.11, 0.22)),
+              if (holiday != null) ...[
+                SizedBox(width: 14 * k),
+                Flexible(
+                  flex: 4,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      holiday!.replaceAll('  ·  ', ' · '),
+                      style: _caps(11 * k, color: _holidayRed, spacing: 0.32),
+                    ),
+                  ),
+                ),
+                SizedBox(width: 14 * k),
+              ],
+              Expanded(child: rule(0.22, 0.11, 0)),
+            ],
+          ),
+        ),
+        SizedBox(height: 18 * k),
+        SizedBox(
+          height: 42 * k,
+          child: w == null
+              ? null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _meteocon(w, 42 * k, night),
+                    SizedBox(width: 16 * k),
+                    Text(
+                      '${w.temp}°',
+                      style: TextStyle(
+                        fontFamily: _jost,
+                        fontWeight: FontWeight.w300,
+                        fontSize: 32 * k,
+                        height: 1,
+                        color: color,
+                      ),
+                    ),
+                    SizedBox(width: 16 * k),
+                    Container(
+                      width: 1,
+                      height: 22 * k,
+                      color: const Color(0xFF2A2723),
+                    ),
+                    SizedBox(width: 16 * k),
+                    Text(
+                      'MALÉ · ${_conditionWord(w)}',
+                      style: _caps(11 * k, spacing: 0.27),
+                    ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The iPad's energy strip (NCEnergyStrip), in the clock column's foot
+/// while a room is open: ENERGY, the room's draw · ≈ MVR … THIS BILL, then
+/// the bills' kWh a day as a gold line, the projection dashed on to a ring,
+/// the months along the foot.
+class _EnergyStrip extends StatelessWidget {
+  const _EnergyStrip({
+    required this.energy,
+    required this.room,
+    required this.k,
+    required this.night,
+  });
+
+  final EnergyTracker energy;
+  final int room;
+  final double k;
+  final bool night;
+
+  static double height(double k) =>
+      k * (12 * 1.21 + 8 + 64 + 4 + 9.5 * 1.21 + 6);
+
+  @override
+  Widget build(BuildContext context) {
+    final e = energy;
+    final rooms = e.roomWatts;
+    final watts = e.draw == null
+        ? null
+        : rooms != null && room < rooms.length
+        ? rooms[room]
+        : null;
+    final bill = e.enabled ? e.projectedMvr : null;
+    final ivory = _ivory;
+    final figures = TextStyle(
+      fontSize: 12 * k,
+      color: ivory,
+      letterSpacing: 1.5 * k,
+      height: 1.21,
+    );
+    return SizedBox(
+      height: height(k),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text('ENERGY', style: _caps(10.5 * k, spacing: 0.33)),
+              const Spacer(),
+              Text.rich(
+                TextSpan(
+                  style: figures,
+                  children: [
+                    TextSpan(text: watts == null ? '– W' : _kw(watts)),
+                    if (bill != null) ...[
+                      TextSpan(
+                        text: ' · ',
+                        style: figures.copyWith(color: _muted),
+                      ),
+                      TextSpan(text: '≈ MVR ${_mvr(bill)}'),
+                      TextSpan(
+                        text: ' THIS BILL',
+                        style: figures.copyWith(color: _muted),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 8 * k),
+          Expanded(
+            child: CustomPaint(
+              painter: _StripGraph(energy: e, k: k, gold: _goldFor(night)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StripGraph extends CustomPainter {
+  _StripGraph({required this.energy, required this.k, required this.gold});
+  final EnergyTracker energy;
+  final double k;
+  final Color gold;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final e = energy;
+    final meter = e.meter;
+    final now = DateTime.now();
+    // date, kWh a day, projected
+    final pts = <(DateTime, double, bool)>[
+      for (final b in meter.bills) (b.date, b.perDay, false),
+    ];
+    final projected = e.draw != null && pts.isNotEmpty;
+    if (projected) {
+      final (_, end) = meter.periodOf(now);
+      pts.add((
+        end,
+        meter.projectedKwh(now) / max(1, meter.periodDays(now)),
+        true,
+      ));
+    }
+    if (pts.length < 2) return;
+    final w = size.width, gh = 64 * k;
+    var lo = pts.map((p) => p.$2).reduce(min);
+    var hi = pts.map((p) => p.$2).reduce(max);
+    if (hi - lo < 1) {
+      hi += 0.5;
+      lo -= 0.5;
+    }
+    final top = gh * 0.18, bottom = gh * 0.66, floor = gh * 0.94;
+    final x0 = w * 10 / 480, x1 = w * 455 / 480;
+    final xy = [
+      for (final (i, p) in pts.indexed)
+        Offset(
+          x0 + (x1 - x0) * i / (pts.length - 1),
+          bottom - (p.$2 - lo) / (hi - lo) * (bottom - top),
+        ),
+    ];
+    final nb = projected ? pts.length - 1 : pts.length;
+    final line = Path()..moveTo(xy[0].dx, xy[0].dy);
+    var prev = xy[0];
+    for (var i = 1; i < nb; i++) {
+      final pt = xy[i];
+      final dx = (pt.dx - prev.dx) / 2;
+      line.cubicTo(prev.dx + dx, prev.dy, pt.dx - dx, pt.dy, pt.dx, pt.dy);
+      prev = pt;
+    }
+    if (nb > 1) {
+      final fill = Path.from(line)
+        ..lineTo(prev.dx, floor)
+        ..lineTo(xy[0].dx, floor)
+        ..close();
+      canvas.drawPath(
+        fill,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [gold.withValues(alpha: 0.22), gold.withValues(alpha: 0)],
+          ).createShader(Rect.fromLTRB(0, top, w, floor)),
+      );
+      canvas.drawPath(
+        line,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..strokeCap = StrokeCap.round
+          ..color = gold,
+      );
+    }
+    if (projected) {
+      final at = xy.last;
+      // Dashed 3 on, 4 off.
+      final d = at - prev;
+      final len = d.distance;
+      final dash = Paint()
+        ..strokeWidth = 1
+        ..color = gold;
+      for (var t = 0.0; t < len; t += 7) {
+        final a = prev + d * (t / len);
+        final b = prev + d * (min(t + 3, len) / len);
+        canvas.drawLine(a, b, dash);
+      }
+      canvas.drawCircle(at, 4, Paint()..color = Colors.black);
+      canvas.drawCircle(
+        at,
+        4,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..color = gold,
+      );
+    }
+    // The months along the foot, under their points.
+    const short = [
+      'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', //
+      'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
+    ];
+    for (final (i, p) in pts.indexed) {
+      final label = p.$3
+          ? 'NOW'
+          : pts.length <= 8
+          ? short[p.$1.month - 1]
+          : short[p.$1.month - 1][0];
+      final tp = TextPainter(
+        text: TextSpan(text: label, style: _caps(9.5 * k, spacing: 0.26)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final x = (xy[i].dx - tp.width / 2).clamp(0.0, w - tp.width);
+      tp.paint(canvas, Offset(x, gh + 4 * k));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StripGraph old) => true;
+}
