@@ -71,6 +71,8 @@ below. The old rule "one font, two colours, spare" no longer holds.
   (LCD). The phone's layout is untouched (`_tablet` false).
 - **Animated always** (the user: "this will be outside"): the tablet's
   picture plays at every hour and through standby — no grey still.
+  Its clip follows the weather on every page, home included (rainy /
+  night after 19:00 / sunny) — not the forest (the user asked).
 - **Energy host**: the tablet now keeps the house's count (was the phone).
   It took the phone's once on first launch (`ENERGY_SEED_FROM`, prefs
   `energySeeded`); the phone and iPad take the tablet's at launch + daily

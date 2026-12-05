@@ -1131,7 +1131,14 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                   h: h,
                   night: night,
                   clockColor: clockColor,
-                  clip: clip,
+                  // The weather's clip on every page, home too (the user,
+                  // Dec 2026): rain when it rains, night after dark, else
+                  // sunny — not the forest.
+                  clip: _raining
+                      ? 'rainy'
+                      : night || _isDark(_now)
+                      ? 'night'
+                      : 'sunny',
                   holiday: holiday,
                   title: title,
                 );
