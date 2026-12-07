@@ -438,11 +438,11 @@ class _ScreensaverState extends State<_Screensaver> {
                   children: [
                     Text(
                       '“',
+                      // Inter's mark: Jost's reads as two slashes.
                       style: TextStyle(
-                        fontFamily: _jost,
-                        fontWeight: FontWeight.w300,
-                        fontSize: 72 * k,
-                        height: 0.6,
+                        fontWeight: FontWeight.w400,
+                        fontSize: 80 * k,
+                        height: 0.7,
                         color: gold,
                       ),
                     ),
