@@ -34,6 +34,7 @@ import 'tv.dart';
 import 'weather.dart';
 
 part 'luxury.dart';
+part 'screensaver.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -45,9 +46,20 @@ void main() {
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
   ]);
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  _hideBars();
+  // Android brings the status and navigation bars back now and then (an
+  // edge swipe, a resume, a system dialog) and immersive mode doesn't
+  // always put them away again — the user saw them stay up on the door
+  // tablet (Dec 2026). Whenever they show, hide them again after 3 s.
+  SystemChrome.setSystemUIChangeCallback((visible) async {
+    if (visible) Future.delayed(const Duration(seconds: 3), _hideBars);
+  });
   runApp(const NightClockApp());
 }
+
+/// Full screen: no status bar, no navigation bar.
+void _hideBars() =>
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 
 /// The dashboard's own ADB key for the TV box: made on first use (a 2048-bit
 /// RSA key, off the UI thread), then kept in SharedPreferences so the box's
@@ -263,6 +275,13 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   Timer? _standbyTimer;
   static const _standbyAfter = Duration(seconds: 15);
 
+  /// The door tablet's screensaver (the user, Dec 2026): untouched for
+  /// [_saverAfter], quotes over the weather's clip with the time, the
+  /// weather and what's on. The first touch ends it.
+  bool _saver = false;
+  Timer? _saverTimer;
+  static const _saverAfter = Duration(minutes: 2);
+
   /// Any touch restarts the count to standby (and ends it), and the walk
   /// back to this device's own room.
   void _touched() {
@@ -271,6 +290,12 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
       if (mounted && !_standby) setState(() => _standby = true);
     });
     if (_standby) setState(() => _standby = false);
+    _saverTimer?.cancel();
+    _saverTimer = Timer(_saverAfter, () {
+      if (mounted && _tablet && !_saver) setState(() => _saver = true);
+      _hideBars();
+    });
+    if (_saver) setState(() => _saver = false);
     if (_rooms.length < 2 && _doorPin == '') return;
     _idle?.cancel();
     _idle = Timer(_idleReturn, () {
@@ -442,6 +467,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
     final delayMs = (60 - now.second) * 1000 - now.millisecond;
     _tick = Timer(Duration(milliseconds: delayMs + 50), () {
       setState(() => _now = DateTime.now());
+      _hideBars(); // Belt and braces: once a minute, in case they stuck.
       _scheduleTick();
     });
   }
@@ -454,11 +480,13 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
       // Android drops the window override on backgrounding; re-assert it.
       _applyBrightness(force: true);
       _touched(); // Coming back counts as a touch: full look, new count.
+      _hideBars();
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       // Not visible — stop burning CPU on clock updates.
       _stopTimers();
       _standbyTimer?.cancel();
+      _saverTimer?.cancel();
       _resetBrightness();
     }
   }
@@ -517,6 +545,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
     _idle?.cancel();
     _leavingTimer?.cancel();
     _standbyTimer?.cancel();
+    _saverTimer?.cancel();
     _energy.removeListener(_onEnergy);
     WidgetsBinding.instance.removeObserver(this);
     _stopTimers();
@@ -837,7 +866,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
           Positioned.fill(
             child: _LuxPicture(
               clip: clip,
-              standby: false,
+              standby: _saver,
               night: night,
               still: false,
               stops: const [0, 0.15, 0.85, 1],
@@ -876,7 +905,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
               // at every hour and through standby — no grey still after dark.
               child: _LuxPicture(
                 clip: clip,
-                standby: false,
+                standby: _saver,
                 night: night,
                 still: false,
                 stops: [0, timeEnd, solid, shade, under, 1],
@@ -1245,6 +1274,11 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
               final unit = barSpan * 0.034;
 
               _tablet = landscape && barSpan >= 600;
+              final tabletClip = _raining
+                  ? 'rainy'
+                  : night || _isDark(_now)
+                  ? 'night'
+                  : 'sunny';
               final Widget body;
               if (_tablet) {
                 body = _tabletBody(
@@ -1255,11 +1289,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                   // The weather's clip on every page, home too (the user,
                   // Dec 2026): rain when it rains, night after dark, else
                   // sunny — not the forest.
-                  clip: _raining
-                      ? 'rainy'
-                      : night || _isDark(_now)
-                      ? 'night'
-                      : 'sunny',
+                  clip: tabletClip,
                   holiday: holiday,
                   title: title,
                 );
@@ -1363,9 +1393,37 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                       // A plain jump, once a minute.
                       // The tablet is an LCD: no burn-in drift, and it lays
                       // itself out edge to edge, like the iPad.
-                      if (_tablet)
-                        Positioned.fill(child: body)
-                      else
+                      if (_tablet) ...[
+                        // Under the screensaver the dashboard stays built
+                        // (its panels keep their state) but isn't painted.
+                        Positioned.fill(
+                          child: Offstage(offstage: _saver, child: body),
+                        ),
+                        if (_saver)
+                          Positioned.fill(
+                            // Takes the touch that ends it, so that touch
+                            // doesn't press whatever is underneath.
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {},
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween(begin: 0, end: 1),
+                                duration: const Duration(milliseconds: 1500),
+                                builder: (_, a, child) =>
+                                    Opacity(opacity: a, child: child),
+                                child: _Screensaver(
+                                  now: _now,
+                                  clip: tabletClip,
+                                  color: clockColor,
+                                  night: night,
+                                  weather: weather,
+                                  energy: _energy,
+                                  holiday: holiday,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ] else
                         Transform.translate(
                           offset: Offset(
                             _drift.dx * driftX,

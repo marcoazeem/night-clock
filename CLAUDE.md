@@ -92,6 +92,21 @@ below. The old rule "one font, two colours, spare" no longer holds.
   `_frost` in _GlowCard: blur 14 under black 0.45 — the user wanted them
   "a little transparent but readable"); the top bar says "WELCOME TO OUR HOME"
   on the home page (the tab stays "Home"). Blur cost measured: ~5–10% of one core (`NO_BLUR` define to compare).
+- **Screensaver** (7 Dec 2026, the user asked; lib/screensaver.dart):
+  untouched 2 min (`_saverAfter`, tablet only), `_Screensaver` covers the
+  screen — the weather's clip full-bleed under a wash, date, time (Jost
+  200), the Meteocon *always animated* (night too — the user said
+  Meteocons animated must be used), temperature, "MALÉ · …", the holiday,
+  three glass chips top-right (lights on / ACs cooling / screens on —
+  icon + number, gold when > 0) and a quote crossfading every 30 s
+  (`_quotes`; some tagged to rainy / night / sunny). The dashboard stays
+  built under it (Offstage) and its clips stop (`standby: _saver`); the
+  first touch only ends it.
+- **Bars**: immersive mode is re-asserted (`_hideBars`) 3 s after the
+  bars show, on resume, every minute and at the saver — the user saw the
+  nav and status bars stay up on the tablet.
+- Another SM-T510 (`R52MB0WYL8V`) runs the user's fridge_assistant app —
+  not the door tablet; don't install Night Clock on it.
 - **Energy host**: the tablet now keeps the house's count (was the phone).
   It took the phone's once on first launch (`ENERGY_SEED_FROM`, prefs
   `energySeeded`); the phone and iPad take the tablet's at launch + daily
