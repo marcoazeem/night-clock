@@ -155,6 +155,187 @@ const List<_Quote> _quotes = [
     by: 'African proverb',
     when: 'night',
   ),
+  (
+    text: 'Peace — that was the other name for home.',
+    by: 'Kathleen Norris',
+    when: null,
+  ),
+  (
+    text: 'The ache for home lives in all of us.',
+    by: 'Maya Angelou',
+    when: null,
+  ),
+  (
+    text: 'Home is the nicest word there is.',
+    by: 'Laura Ingalls Wilder',
+    when: null,
+  ),
+  (text: 'There is no place like home.', by: 'L. Frank Baum', when: null),
+  (text: 'Love begins at home.', by: 'Mother Teresa', when: null),
+  (
+    text:
+        'A house is made of walls and beams; a home is built with love and dreams.',
+    by: 'Proverb',
+    when: null,
+  ),
+  (text: 'Many hands make light work.', by: 'English proverb', when: null),
+  (text: 'Enough is as good as a feast.', by: 'English proverb', when: null),
+  (text: 'Patience is the key to relief.', by: 'Arabic proverb', when: null),
+  (text: 'Trust in God, but tie your camel.', by: 'Arabic proverb', when: null),
+  (
+    text: 'He who has health has hope; and he who has hope has everything.',
+    by: 'Arabic proverb',
+    when: null,
+  ),
+  (
+    text:
+        'A good laugh and a long sleep are the best cures in the doctor’s book.',
+    by: 'Irish proverb',
+    when: null,
+  ),
+  (
+    text: 'Nothing is impossible to a willing heart.',
+    by: 'John Heywood',
+    when: null,
+  ),
+  (
+    text: 'What we have once enjoyed we can never lose.',
+    by: 'Helen Keller',
+    when: null,
+  ),
+  (
+    text:
+        'Happiness is not something ready made. It comes from your own actions.',
+    by: 'Dalai Lama',
+    when: null,
+  ),
+  (
+    text: 'Joy is the simplest form of gratitude.',
+    by: 'Karl Barth',
+    when: null,
+  ),
+  (
+    text: 'Do what you can, with what you have, where you are.',
+    by: 'Theodore Roosevelt',
+    when: null,
+  ),
+  (
+    text: 'Keep your eyes on the stars, and your feet on the ground.',
+    by: 'Theodore Roosevelt',
+    when: null,
+  ),
+  (
+    text: 'The only way to do great work is to love what you do.',
+    by: 'Steve Jobs',
+    when: null,
+  ),
+  (
+    text:
+        'We are what we repeatedly do. Excellence, then, is not an act, but a habit.',
+    by: 'Will Durant',
+    when: null,
+  ),
+  (
+    text: 'The best preparation for tomorrow is doing your best today.',
+    by: 'H. Jackson Brown Jr.',
+    when: null,
+  ),
+  (
+    text: 'To travel hopefully is a better thing than to arrive.',
+    by: 'Robert Louis Stevenson',
+    when: null,
+  ),
+  (
+    text: 'It is not the mountain we conquer, but ourselves.',
+    by: 'Edmund Hillary',
+    when: null,
+  ),
+  (
+    text: 'Waste no more time arguing what a good man should be. Be one.',
+    by: 'Marcus Aurelius',
+    when: null,
+  ),
+  (
+    text:
+        'The happiness of your life depends upon the quality of your thoughts.',
+    by: 'Marcus Aurelius',
+    when: null,
+  ),
+  (
+    text: 'We suffer more often in imagination than in reality.',
+    by: 'Seneca',
+    when: null,
+  ),
+  (text: 'While we wait for life, life passes.', by: 'Seneca', when: null),
+  (
+    text:
+        'It is not that we have a short time to live, but that we waste a lot of it.',
+    by: 'Seneca',
+    when: null,
+  ),
+  (
+    text: 'Nature does not hurry, yet everything is accomplished.',
+    by: 'Lao Tzu',
+    when: null,
+  ),
+  (
+    text: 'In every walk with nature one receives far more than he seeks.',
+    by: 'John Muir',
+    when: null,
+  ),
+  (
+    text: 'The cure for anything is salt water: sweat, tears or the sea.',
+    by: 'Isak Dinesen',
+    when: null,
+  ),
+  (
+    text: 'The voice of the sea speaks to the soul.',
+    by: 'Kate Chopin',
+    when: null,
+  ),
+  (
+    text: 'Live in the sunshine, swim the sea, drink the wild air.',
+    by: 'Ralph Waldo Emerson',
+    when: 'sunny',
+  ),
+  (
+    text: 'Write it on your heart that every day is the best day in the year.',
+    by: 'Ralph Waldo Emerson',
+    when: 'sunny',
+  ),
+  (
+    text:
+        'Keep your face always toward the sunshine, and shadows will fall behind you.',
+    by: 'Walt Whitman',
+    when: 'sunny',
+  ),
+  (text: 'Let the rain kiss you.', by: 'Langston Hughes', when: 'storm'),
+  (
+    text: 'Into each life some rain must fall.',
+    by: 'Henry Wadsworth Longfellow',
+    when: 'storm',
+  ),
+  (
+    text: 'The sound of the rain needs no translation.',
+    by: 'Alan Watts',
+    when: 'storm',
+  ),
+  (
+    text: 'I have loved the stars too fondly to be fearful of the night.',
+    by: 'Sarah Williams',
+    when: 'night',
+  ),
+  (
+    text: 'The darker the night, the brighter the stars.',
+    by: 'Fyodor Dostoevsky',
+    when: 'night',
+  ),
+  (
+    text: 'Night is a world lit by itself.',
+    by: 'Antonio Porchia',
+    when: 'night',
+  ),
+  (text: 'Sleep is the best meditation.', by: 'Dalai Lama', when: 'night'),
 ];
 
 class _Screensaver extends StatefulWidget {
@@ -485,4 +666,3 @@ class _ScreensaverState extends State<_Screensaver> {
     );
   }
 }
-
