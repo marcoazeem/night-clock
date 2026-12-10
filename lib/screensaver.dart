@@ -5,7 +5,7 @@
 // touch ends it (and only ends it — it doesn't reach the button below).
 part of 'main.dart';
 
-/// A quote; [when] ties it to a clip ('rainy', 'night', 'sunny'), or any.
+/// A quote; [when] ties it to a clip ('storm', 'night', 'sunny'), or any.
 typedef _Quote = ({String text, String by, String? when});
 
 const List<_Quote> _quotes = [
@@ -133,17 +133,17 @@ const List<_Quote> _quotes = [
   (
     text: 'Rain is grace; rain is the sky descending to the earth.',
     by: 'John Updike',
-    when: 'rainy',
+    when: 'storm',
   ),
   (
     text: 'Some people walk in the rain, others just get wet.',
     by: 'Roger Miller',
-    when: 'rainy',
+    when: 'storm',
   ),
   (
     text: 'The best thing one can do when it is raining is to let it rain.',
     by: 'Henry Wadsworth Longfellow',
-    when: 'rainy',
+    when: 'storm',
   ),
   (
     text: 'The night is more alive and more richly coloured than the day.',
@@ -170,7 +170,7 @@ class _Screensaver extends StatefulWidget {
 
   final DateTime now;
 
-  /// The weather's clip: 'rainy', 'night' or 'sunny'.
+  /// The weather's clip: 'storm', 'night' or 'sunny'.
   final String clip;
 
   /// The time's colour (ivory; slate in night mode).

@@ -1274,8 +1274,10 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
               final unit = barSpan * 0.034;
 
               _tablet = landscape && barSpan >= 600;
+              // The storm clip when it rains or storms (the user, Dec 2026:
+              // storm.mp4 in place of the rainy one, tablet only).
               final tabletClip = _raining
-                  ? 'rainy'
+                  ? 'storm'
                   : night || _isDark(_now)
                   ? 'night'
                   : 'sunny';
@@ -1287,7 +1289,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                   night: night,
                   clockColor: clockColor,
                   // The weather's clip on every page, home too (the user,
-                  // Dec 2026): rain when it rains, night after dark, else
+                  // Dec 2026): the storm when it rains, night after dark, else
                   // sunny — not the forest.
                   clip: tabletClip,
                   holiday: holiday,
