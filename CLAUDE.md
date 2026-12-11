@@ -79,7 +79,8 @@ below. The old rule "one font, two colours, spare" no longer holds.
   Its clip follows the weather on every page, home included (storm /
   night after 19:00 / sunny) — not the forest (the user asked). Rain or
   thunder plays `storm.mp4` (10 Dec 2026, the user's clip; original in
-  the root, shrunk like the others); the phone keeps `rainy`.
+  the root, shrunk like the others), but drizzle (WMO 51–57) plays
+  `rainy.mp4` (11 Dec, the user asked); the phone keeps `rainy`.
   On the home page it fills the whole screen under a dark wash (the
   user asked); in a room it's the iPad's column picture.
 - **Home page on the tablet** (the user's asks, 5 Dec 2026): the 3D house
