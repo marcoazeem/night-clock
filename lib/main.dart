@@ -1275,9 +1275,11 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
 
               _tablet = landscape && barSpan >= 600;
               // The storm clip when it rains or storms (the user, Dec 2026:
-              // storm.mp4 in place of the rainy one, tablet only).
+              // storm.mp4 in place of the rainy one, tablet only) — but
+              // rainy.mp4 when it's only drizzling (WMO 51–57).
+              final code = _weather?.code ?? 0;
               final tabletClip = _raining
-                  ? 'storm'
+                  ? (code >= 51 && code <= 57 ? 'rainy' : 'storm')
                   : night || _isDark(_now)
                   ? 'night'
                   : 'sunny';

@@ -5,7 +5,8 @@
 // touch ends it (and only ends it — it doesn't reach the button below).
 part of 'main.dart';
 
-/// A quote; [when] ties it to a clip ('storm', 'night', 'sunny'), or any.
+/// A quote; [when] ties it to a clip ('storm' — drizzle's 'rainy' too —
+/// 'night', 'sunny'), or any.
 typedef _Quote = ({String text, String by, String? when});
 
 const List<_Quote> _quotes = [
@@ -351,7 +352,7 @@ class _Screensaver extends StatefulWidget {
 
   final DateTime now;
 
-  /// The weather's clip: 'storm', 'night' or 'sunny'.
+  /// The weather's clip: 'storm', 'rainy' (drizzle), 'night' or 'sunny'.
   final String clip;
 
   /// The time's colour (ivory; slate in night mode).
@@ -376,7 +377,11 @@ class _ScreensaverState extends State<_Screensaver> {
   _Quote _next(_Quote? last) {
     final pool = [
       for (final q in _quotes)
-        if ((q.when == null || q.when == widget.clip) && q != last) q,
+        if ((q.when == null ||
+                q.when == widget.clip ||
+                (q.when == 'storm' && widget.clip == 'rainy')) &&
+            q != last)
+          q,
     ];
     return pool[_random.nextInt(pool.length)];
   }
