@@ -112,7 +112,11 @@ below. The old rule "one font, two colours, spare" no longer holds.
   rings going out) and its bulb sits in a breathing `_bulbGlow` (stronger
   with the level); a running AC gets the pulse after AIR CON and
   `_airflow` waves drifting behind its name; the saver's counts get the
-  glow + pulse when above 0. Dark page kept. The dashboard under the
+  icon moves (`_aliveGlyph`). Then (same day, the user: "just animate the
+  existing screen a little … without redesigning the whole thing") the
+  home page too, via `_aliveGlyph`: a glyph that's on in a room card or
+  the three count cards moves — bulb glows, snowflake turns (14 s),
+  screen breathes. Dark page kept. The dashboard under the
   saver is in `TickerMode(enabled: !_saver)` so these stop there.
 - **Bars**: immersive mode is re-asserted (`_hideBars`) 3 s after the
   bars show, on resume, every minute and at the saver — the user saw the

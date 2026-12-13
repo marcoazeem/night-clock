@@ -430,21 +430,19 @@ class _ScreensaverState extends State<_Screensaver> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // On, the icon breathes in a glow and a live dot pulses
-                // after the number (the user asked for moving touches).
-                if (on)
-                  _bulbGlow(
-                    gold,
-                    26 * k,
-                    1,
-                    Icon(icon, size: 26 * k, color: gold),
-                  )
-                else
+                // On, the icon moves a little (the user asked): a bulb
+                // glows, a snowflake turns, a screen breathes.
+                _aliveGlyph(
+                  icon,
                   Icon(
                     icon,
                     size: 26 * k,
-                    color: _ivory.withValues(alpha: 0.6),
+                    color: on ? gold : _ivory.withValues(alpha: 0.6),
                   ),
+                  gold,
+                  26 * k,
+                  on,
+                ),
                 SizedBox(width: 12 * k),
                 Text(
                   n == null ? '–' : '$n',
@@ -456,7 +454,6 @@ class _ScreensaverState extends State<_Screensaver> {
                     color: on ? _ivory : _ivory.withValues(alpha: 0.6),
                   ),
                 ),
-                if (on) ...[SizedBox(width: 14 * k), _livePulse(gold, 6 * k)],
               ],
             ),
           );

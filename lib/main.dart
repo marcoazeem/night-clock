@@ -3376,10 +3376,16 @@ class _HomeStatsState extends State<_HomeStats> {
         width: tile,
         child: Row(
           children: [
-            Icon(
+            _aliveGlyph(
               icon,
-              size: u * 1.4,
-              color: lit ? c : c.withValues(alpha: 0.5),
+              Icon(
+                icon,
+                size: u * 1.4,
+                color: lit ? c : c.withValues(alpha: 0.5),
+              ),
+              c,
+              u * 1.4,
+              lit,
             ),
             SizedBox(width: u * 0.5),
             Expanded(

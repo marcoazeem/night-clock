@@ -806,10 +806,16 @@ class _RoomGrid extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           icon is IconData
-              ? Icon(
+              ? _aliveGlyph(
                   icon,
-                  size: 17 * k,
-                  color: on ? gold : _muted.withValues(alpha: 0.7),
+                  Icon(
+                    icon,
+                    size: 17 * k,
+                    color: on ? gold : _muted.withValues(alpha: 0.7),
+                  ),
+                  gold,
+                  17 * k,
+                  on,
                 )
               : HugeIcon(
                   icon: icon as List<List<dynamic>>,
@@ -1118,4 +1124,87 @@ class _AirPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_AirPainter old) => old.color != color || old.t != t;
+}
+
+/// A slow turn — a running AC's snowflake (one turn in [seconds]).
+Widget _spin(Widget child, {int seconds = 14}) =>
+    _Turn(seconds: seconds, child: child);
+
+class _Turn extends StatefulWidget {
+  const _Turn({required this.seconds, required this.child});
+  final int seconds;
+  final Widget child;
+  @override
+  State<_Turn> createState() => _TurnState();
+}
+
+class _TurnState extends State<_Turn> with SingleTickerProviderStateMixin {
+  late final AnimationController _t = AnimationController(
+    vsync: this,
+    duration: Duration(seconds: widget.seconds),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: RotationTransition(turns: _t, child: widget.child),
+  );
+}
+
+/// A soft breath in brightness — a screen that's on.
+Widget _breathe(Widget child) => _Breathe(child: child);
+
+class _Breathe extends StatefulWidget {
+  const _Breathe({required this.child});
+  final Widget child;
+  @override
+  State<_Breathe> createState() => _BreatheState();
+}
+
+class _BreatheState extends State<_Breathe>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _t = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 3200),
+  )..repeat(reverse: true);
+  late final Animation<double> _o = Tween(
+    begin: 0.5,
+    end: 1.0,
+  ).animate(CurvedAnimation(parent: _t, curve: Curves.easeInOut));
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: FadeTransition(opacity: _o, child: widget.child),
+  );
+}
+
+/// The door tablet's live touch for a device glyph that's on: a bulb
+/// glows, a snowflake turns, a screen breathes. Off, or off the tablet,
+/// it's the glyph as it was.
+Widget _aliveGlyph(
+  IconData icon,
+  Widget glyph,
+  Color color,
+  double size,
+  bool on,
+) {
+  if (!on || !_tablet) return glyph;
+  if (icon == Icons.ac_unit_rounded) return _spin(glyph);
+  if (icon == Icons.tv_rounded) return _breathe(glyph);
+  if (icon == Icons.lightbulb_outline_rounded ||
+      icon == Icons.lightbulb_rounded) {
+    return _bulbGlow(color, size, 1, glyph);
+  }
+  return glyph;
 }
