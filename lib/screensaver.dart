@@ -430,11 +430,21 @@ class _ScreensaverState extends State<_Screensaver> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  icon,
-                  size: 26 * k,
-                  color: on ? gold : _ivory.withValues(alpha: 0.6),
-                ),
+                // On, the icon breathes in a glow and a live dot pulses
+                // after the number (the user asked for moving touches).
+                if (on)
+                  _bulbGlow(
+                    gold,
+                    26 * k,
+                    1,
+                    Icon(icon, size: 26 * k, color: gold),
+                  )
+                else
+                  Icon(
+                    icon,
+                    size: 26 * k,
+                    color: _ivory.withValues(alpha: 0.6),
+                  ),
                 SizedBox(width: 12 * k),
                 Text(
                   n == null ? '–' : '$n',
@@ -446,6 +456,7 @@ class _ScreensaverState extends State<_Screensaver> {
                     color: on ? _ivory : _ivory.withValues(alpha: 0.6),
                   ),
                 ),
+                if (on) ...[SizedBox(width: 14 * k), _livePulse(gold, 6 * k)],
               ],
             ),
           );

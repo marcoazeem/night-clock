@@ -1401,7 +1401,10 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                         // Under the screensaver the dashboard stays built
                         // (its panels keep their state) but isn't painted.
                         Positioned.fill(
-                          child: Offstage(offstage: _saver, child: body),
+                          child: Offstage(
+                            offstage: _saver,
+                            child: TickerMode(enabled: !_saver, child: body),
+                          ),
                         ),
                         if (_saver)
                           Positioned.fill(
@@ -4992,18 +4995,42 @@ class _LightsPanelState extends State<LightsPanel> with WidgetsBindingObserver {
         ),
         child: Stack(
           children: [
+            // The door tablet's live touches (the user asked): a pulse for
+            // the dot and a breathing glow behind the bulb.
             if (lit)
-              Positioned(top: 0, right: 0, child: _luxDot(gold, _d(s, 5, 6))),
+              Positioned(
+                top: 0,
+                right: 0,
+                child: _tablet
+                    ? Padding(
+                        padding: EdgeInsets.all(_d(s, 5, 6)),
+                        child: _livePulse(gold, _d(s, 5, 6)),
+                      )
+                    : _luxDot(gold, _d(s, 5, 6)),
+              ),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                HugeIcon(
-                  icon: HugeIcons.strokeRoundedBulb,
-                  size: _d(s, 26, 36),
-                  color: lit ? gold : _muted,
-                  strokeWidth: 1.2,
-                ),
+                if (lit && _tablet)
+                  _bulbGlow(
+                    gold,
+                    _d(s, 26, 36),
+                    (light.dimmable ? (level ?? 100) : 100) / 100,
+                    HugeIcon(
+                      icon: HugeIcons.strokeRoundedBulb,
+                      size: _d(s, 26, 36),
+                      color: gold,
+                      strokeWidth: 1.2,
+                    ),
+                  )
+                else
+                  HugeIcon(
+                    icon: HugeIcons.strokeRoundedBulb,
+                    size: _d(s, 26, 36),
+                    color: lit ? gold : _muted,
+                    strokeWidth: 1.2,
+                  ),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -5535,81 +5562,103 @@ class _AcPanelState extends State<AcPanel> with WidgetsBindingObserver {
       lit: on && !_offline ? gold : null,
       alert: _offline,
       padding: EdgeInsets.only(left: _d(s, 18, 26), right: _d(s, 4, 12)),
-      child: Row(
+      child: Stack(
         children: [
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('AIR CON', style: _caps(_d(s, 9.5, 10.5), spacing: 0.33)),
-                SizedBox(height: _d(s, 3, 5)),
-                Text(
-                  widget.ac.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: _ivory,
-                    fontSize: _d(s, 14, 17),
-                    fontWeight: FontWeight.w400,
-                    height: 1.2,
-                  ),
-                ),
-                SizedBox(height: _d(s, 3, 5)),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    status,
-                    maxLines: 1,
-                    style: _caps(
-                      _d(s, 9, 10),
-                      color: _offline
-                          ? _red
-                          : on
-                          ? gold
-                          : _muted,
-                      spacing: 0.25,
+          // The door tablet's live touch (the user asked): air drifting
+          // across the name side while the AC runs.
+          if (_tablet && on && !_offline)
+            Positioned.fill(
+              right: _d(s, 0, 260),
+              child: IgnorePointer(child: _airflow(gold)),
+            ),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'AIR CON',
+                          style: _caps(_d(s, 9.5, 10.5), spacing: 0.33),
+                        ),
+                        if (_tablet && on && !_offline) ...[
+                          SizedBox(width: _d(s, 10, 12)),
+                          _livePulse(gold, _d(s, 5, 5)),
+                        ],
+                      ],
                     ),
+                    SizedBox(height: _d(s, 3, 5)),
+                    Text(
+                      widget.ac.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: _ivory,
+                        fontSize: _d(s, 14, 17),
+                        fontWeight: FontWeight.w400,
+                        height: 1.2,
+                      ),
+                    ),
+                    SizedBox(height: _d(s, 3, 5)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        status,
+                        maxLines: 1,
+                        style: _caps(
+                          _d(s, 9, 10),
+                          color: _offline
+                              ? _red
+                              : on
+                              ? gold
+                              : _muted,
+                          spacing: 0.25,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _luxIcon(
+                Icons.remove,
+                _d(s, 20, 18),
+                ink,
+                live ? () => _dial(temp - 1) : null,
+                box: _d(s, 58, 52),
+              ),
+              SizedBox(
+                width: _d(s, 70, 84),
+                child: Text(
+                  '$temp°',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: _jost,
+                    fontWeight: FontWeight.w300,
+                    fontSize: _d(s, 40, 48),
+                    height: 1,
+                    color: on ? _ivory : _ivory.withValues(alpha: 0.6),
                   ),
                 ),
-              ],
-            ),
-          ),
-          _luxIcon(
-            Icons.remove,
-            _d(s, 20, 18),
-            ink,
-            live ? () => _dial(temp - 1) : null,
-            box: _d(s, 58, 52),
-          ),
-          SizedBox(
-            width: _d(s, 70, 84),
-            child: Text(
-              '$temp°',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: _jost,
-                fontWeight: FontWeight.w300,
-                fontSize: _d(s, 40, 48),
-                height: 1,
-                color: on ? _ivory : _ivory.withValues(alpha: 0.6),
               ),
-            ),
-          ),
-          _luxIcon(
-            Icons.add,
-            _d(s, 20, 18),
-            ink,
-            live ? () => _dial(temp + 1) : null,
-            box: _d(s, 58, 52),
-          ),
-          _luxIcon(
-            Icons.power_settings_new_rounded,
-            _d(s, 22, 20),
-            on ? gold : ink,
-            live ? _togglePower : null,
-            box: _d(s, 58, 52),
+              _luxIcon(
+                Icons.add,
+                _d(s, 20, 18),
+                ink,
+                live ? () => _dial(temp + 1) : null,
+                box: _d(s, 58, 52),
+              ),
+              _luxIcon(
+                Icons.power_settings_new_rounded,
+                _d(s, 22, 20),
+                on ? gold : ink,
+                live ? _togglePower : null,
+                box: _d(s, 58, 52),
+              ),
+            ],
           ),
         ],
       ),

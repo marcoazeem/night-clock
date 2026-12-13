@@ -927,3 +927,195 @@ class _RoomGrid extends StatelessWidget {
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Live touches (door tablet, 13 Dec 2026). The user liked a web dashboard's
+// moving elements ("Signal Matrix") and asked for "a little moving elements"
+// on the lights and ACs, the screensaver too — not a copy of the page. Each
+// one is a CustomPaint driven straight by its own looping controller, in a
+// RepaintBoundary, so nothing rebuilds while it moves.
+
+/// A looping animation of [period] handed to [painter]; muted with the
+/// rest by TickerMode (the dashboard under the screensaver).
+class _Loop extends StatefulWidget {
+  const _Loop({
+    required this.period,
+    required this.painter,
+    required this.size,
+    this.child,
+  });
+
+  final Duration period;
+  final CustomPainter Function(Animation<double> t) painter;
+  final Size size;
+  final Widget? child;
+
+  @override
+  State<_Loop> createState() => _LoopState();
+}
+
+class _LoopState extends State<_Loop> with SingleTickerProviderStateMixin {
+  late final AnimationController _t = AnimationController(
+    vsync: this,
+    duration: widget.period,
+  )..repeat();
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      size: widget.size,
+      painter: widget.painter(_t),
+      child: widget.child,
+    ),
+  );
+}
+
+/// The "live" dot: a breathing core and rings running outwards, the
+/// signal going out. [size] is the core's diameter; the rings need about
+/// 3× that around it (they paint outside the box).
+Widget _livePulse(Color color, double size) => _Loop(
+  period: const Duration(milliseconds: 5400),
+  size: Size.square(size),
+  painter: (t) => _PulsePainter(t, color),
+);
+
+class _PulsePainter extends CustomPainter {
+  _PulsePainter(this.t, this.color) : super(repaint: t);
+  final Animation<double> t;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.width / 2;
+    // Three rings a third of the loop apart, 0.9r → 3r, fading out.
+    for (var i = 0; i < 3; i++) {
+      final p = (t.value + i / 3) % 1;
+      final e = Curves.easeOut.transform(p);
+      canvas.drawCircle(
+        c,
+        r * (0.9 + 2.1 * e),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = max(0.8, r * 0.22)
+          ..color = color.withValues(alpha: 0.5 * (1 - p)),
+      );
+    }
+    // The core breathes twice a loop.
+    final b = 0.5 - 0.5 * cos(t.value * 4 * pi);
+    canvas.drawCircle(
+      c,
+      r * 1.8,
+      Paint()
+        ..color = color.withValues(alpha: 0.18 + 0.2 * b)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 1.2),
+    );
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()..color = color.withValues(alpha: 0.6 + 0.4 * b),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PulsePainter old) => old.color != color || old.t != t;
+}
+
+/// A soft glow breathing behind a lit light's bulb, its strength following
+/// the level ([level] 0–1).
+Widget _bulbGlow(Color color, double size, double level, Widget child) => _Loop(
+  period: const Duration(milliseconds: 4400),
+  size: Size.square(size),
+  painter: (t) => _GlowPainter(t, color, level),
+  child: child,
+);
+
+class _GlowPainter extends CustomPainter {
+  _GlowPainter(this.t, this.color, this.level) : super(repaint: t);
+  final Animation<double> t;
+  final Color color;
+  final double level;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final b = 0.5 - 0.5 * cos(t.value * 2 * pi);
+    final c = size.center(Offset.zero);
+    final r = size.width * (0.75 + 0.12 * b);
+    final a = (0.16 + 0.22 * level) * (0.7 + 0.3 * b);
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            color.withValues(alpha: a),
+            color.withValues(alpha: a * 0.35),
+            color.withValues(alpha: 0),
+          ],
+          stops: const [0, 0.45, 1],
+        ).createShader(Rect.fromCircle(center: c, radius: r)),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GlowPainter old) =>
+      old.color != color || old.level != level || old.t != t;
+}
+
+/// Air leaving a running AC: three thin waves drifting along, fainter at
+/// each end. Fills its box; put it behind the row.
+Widget _airflow(Color color) => _Loop(
+  period: const Duration(seconds: 6),
+  size: Size.infinite,
+  painter: (t) => _AirPainter(t, color),
+);
+
+class _AirPainter extends CustomPainter {
+  _AirPainter(this.t, this.color) : super(repaint: t);
+  final Animation<double> t;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final rect = Offset.zero & size;
+    const waves = [
+      (y: 0.34, amp: 0.07, len: 0.42, a: 0.32, speed: 1),
+      (y: 0.55, amp: 0.09, len: 0.55, a: 0.22, speed: 2),
+      (y: 0.74, amp: 0.06, len: 0.36, a: 0.16, speed: 1),
+    ];
+    for (final v in waves) {
+      final phase = t.value * 2 * pi * v.speed;
+      final path = Path();
+      for (var x = 0.0; x <= w; x += 4) {
+        final y = h * v.y + h * v.amp * sin(x / (w * v.len) * 2 * pi - phase);
+        x == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1
+          ..strokeCap = StrokeCap.round
+          ..shader = LinearGradient(
+            colors: [
+              color.withValues(alpha: 0),
+              color.withValues(alpha: v.a),
+              color.withValues(alpha: v.a),
+              color.withValues(alpha: 0),
+            ],
+            stops: const [0, 0.3, 0.7, 1],
+          ).createShader(rect),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_AirPainter old) => old.color != color || old.t != t;
+}
