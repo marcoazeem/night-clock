@@ -408,7 +408,11 @@ class _ScreensaverState extends State<_Screensaver> {
         final k = min(w, h) / 768;
         final now = widget.now;
         final weather = widget.weather;
-        final gold = _goldFor(widget.night);
+        final finish = circuitFinish(widget.clip);
+        final accent = finish.light;
+        final scale = min(k, w / 1100);
+        final circuitWidth = 400 * scale;
+        final right = 48 * scale;
         final shadow = [
           Shadow(
             color: Colors.black.withValues(alpha: 0.7),
@@ -419,42 +423,50 @@ class _ScreensaverState extends State<_Screensaver> {
         final mm = now.minute.toString().padLeft(2, '0');
         final e = widget.energy;
 
-        // What's on in the house: icon + number, gold when any.
+        // What's on in the house: icon + number, accent when any.
         Widget count(IconData icon, int? n) {
           final on = (n ?? 0) > 0;
           return _LuxCard(
-            radius: 18 * k,
+            width: 120 * scale,
+            height: 64 * scale,
+            radius: 18 * scale,
             glass: true,
-            lit: on ? gold : null,
-            padding: EdgeInsets.symmetric(horizontal: 20 * k, vertical: 12 * k),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // On, the icon moves a little (the user asked): a bulb
-                // glows, a snowflake turns, a screen breathes.
-                _aliveGlyph(
-                  icon,
-                  Icon(
+            lit: on ? accent : null,
+            padding: EdgeInsets.symmetric(
+              horizontal: 10 * scale,
+              vertical: 12 * scale,
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // On, the icon moves a little (the user asked): a bulb
+                  // glows, a snowflake turns, a screen breathes.
+                  _aliveGlyph(
                     icon,
-                    size: 26 * k,
-                    color: on ? gold : _ivory.withValues(alpha: 0.6),
+                    Icon(
+                      icon,
+                      size: 26 * scale,
+                      color: on ? accent : _ivory.withValues(alpha: 0.6),
+                    ),
+                    accent,
+                    26 * scale,
+                    on,
                   ),
-                  gold,
-                  26 * k,
-                  on,
-                ),
-                SizedBox(width: 12 * k),
-                Text(
-                  n == null ? '–' : '$n',
-                  style: TextStyle(
-                    fontFamily: _jost,
-                    fontWeight: FontWeight.w300,
-                    fontSize: 30 * k,
-                    height: 1,
-                    color: on ? _ivory : _ivory.withValues(alpha: 0.6),
+                  SizedBox(width: 12 * scale),
+                  Text(
+                    n == null ? '–' : '$n',
+                    style: TextStyle(
+                      fontFamily: _jost,
+                      fontWeight: FontWeight.w300,
+                      fontSize: 30 * scale,
+                      height: 1,
+                      color: on ? _ivory : _ivory.withValues(alpha: 0.6),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         }
@@ -590,14 +602,30 @@ class _ScreensaverState extends State<_Screensaver> {
             ),
             // What's on: lights, ACs cooling, screens.
             Positioned(
-              right: 56 * k,
-              top: 60 * k,
+              right: right,
+              top: 124 * scale,
+              width: circuitWidth,
+              height: 550 * scale,
+              child: EnergyCircuit(
+                finish: finish,
+                lights: (e.lightsOn ?? 0) > 0,
+                cooling: (e.cooling ?? 0) > 0,
+                screens: (e.screensOn ?? 0) > 0,
+                watts:
+                    (e.draw?.lights ?? 0) +
+                    (e.draw?.acs ?? 0) +
+                    (e.draw?.screens ?? 0),
+              ),
+            ),
+            Positioned(
+              right: right,
+              top: 60 * scale,
               child: Row(
                 children: [
                   count(Icons.lightbulb_outline_rounded, e.lightsOn),
-                  SizedBox(width: 14 * k),
+                  SizedBox(width: 20 * scale),
                   count(Icons.ac_unit_rounded, e.cooling),
-                  SizedBox(width: 14 * k),
+                  SizedBox(width: 20 * scale),
                   count(Icons.tv_rounded, e.screensOn),
                 ],
               ),
@@ -605,7 +633,7 @@ class _ScreensaverState extends State<_Screensaver> {
             // The quote, crossfading every half minute.
             Positioned(
               left: 64 * k,
-              right: w * 0.25,
+              right: right + circuitWidth + 16 * scale,
               bottom: 64 * k,
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 1400),
@@ -637,7 +665,7 @@ class _ScreensaverState extends State<_Screensaver> {
                         fontWeight: FontWeight.w400,
                         fontSize: 80 * k,
                         height: 0.7,
-                        color: gold,
+                        color: accent,
                       ),
                     ),
                     SizedBox(height: 10 * k),
@@ -646,7 +674,7 @@ class _ScreensaverState extends State<_Screensaver> {
                       style: TextStyle(
                         fontFamily: _jost,
                         fontWeight: FontWeight.w300,
-                        fontSize: 34 * k,
+                        fontSize: 32 * scale,
                         height: 1.3,
                         color: _ivory,
                         shadows: shadow,
@@ -656,13 +684,13 @@ class _ScreensaverState extends State<_Screensaver> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(width: 28 * k, height: 1, color: gold),
+                        Container(width: 28 * k, height: 1, color: accent),
                         SizedBox(width: 12 * k),
                         Text(
                           _quote.by.toUpperCase(),
                           style: _caps(
                             12 * k,
-                            color: gold,
+                            color: accent,
                             spacing: 0.3,
                             weight: FontWeight.w500,
                           ).copyWith(shadows: shadow),

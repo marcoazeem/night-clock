@@ -31,6 +31,7 @@ import 'gree.dart';
 import 'holidays.dart';
 import 'lights.dart';
 import 'energy.dart';
+import 'energy_circuit.dart';
 import 'tv.dart';
 import 'weather.dart';
 
