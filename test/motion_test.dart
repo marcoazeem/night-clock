@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:night_clock/main.dart';
 import 'package:night_clock/motion.dart';
+import 'package:night_clock/motion_history.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -113,6 +114,8 @@ void main() {
   testWidgets('local schedule, sustained change, dropout and resume', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
+    final day = DateTime(2026, 12, 21);
     var date = DateTime(2026, 12, 20, 23, 59);
     final monitor = MotionMonitor(now: () => date);
     var value = -60;
@@ -132,17 +135,17 @@ void main() {
     monitor.sync();
     await tester.pump(const Duration(seconds: 16));
     expect(monitor.signal.threshold, 4);
-    expect(monitor.events, isEmpty);
+    expect(monitor.history.days[day]!.recent, isEmpty);
     value = -52;
     await tester.pump(const Duration(seconds: 4));
-    expect(monitor.events, hasLength(1));
+    expect(monitor.history.days[day]!.recent, hasLength(1));
     value = -127;
     await tester.pump(const Duration(seconds: 1));
     expect(monitor.current, isNull);
     value = -70;
     await tester.pump(const Duration(seconds: 1));
     expect(monitor.signal.threshold, isNull);
-    expect(monitor.events, hasLength(1));
+    expect(monitor.history.days[day]!.recent, hasLength(1));
     monitor.visible(false);
     final stopped = calls;
     await tester.pump(const Duration(seconds: 1));
@@ -161,6 +164,12 @@ void main() {
   for (final size in [const Size(1280, 800), const Size(390, 844)]) {
     testWidgets('motion navigation $size', (tester) async {
       SharedPreferences.setMockInitialValues({});
+      final today = DateTime.now();
+      final previous = DateTime(today.year, today.month, today.day - 1, 2, 15);
+      final history = MotionHistory();
+      await history.load(today);
+      history.record(previous, range: 13, event: true, limited: false);
+      await history.flush();
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = size;
       addTearDown(tester.view.reset);
@@ -179,7 +188,7 @@ void main() {
         tester.widget<PinPad>(find.byType(PinPad)).onCancel();
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
-        expect(find.text('RECENT ACTIVITY'), findsNothing);
+        expect(find.text('NIGHTLY REPORT'), findsNothing);
         await tester.tap(find.text('MOTION DETECTED'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
@@ -187,7 +196,18 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
       }
-      expect(find.text('RECENT ACTIVITY'), findsOneWidget);
+      expect(find.text('NIGHTLY REPORT'), findsOneWidget);
+      final yesterday = find.bySemanticsLabel(
+        RegExp('Report for ${previous.day} '),
+      );
+      await tester.ensureVisible(yesterday);
+      await tester.pump();
+      await tester.tap(yesterday);
+      await tester.pump();
+      expect(find.textContaining('Peak change 13 dB'), findsOneWidget);
+      expect(find.text('02:15:00'), findsOneWidget);
+      await tester.ensureVisible(find.bySemanticsLabel('Night monitoring'));
+      await tester.pump();
       expect(find.bySemanticsLabel('Night monitoring'), findsOneWidget);
       expect(find.text('00:00 – 06:00  ·  DAILY'), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('Night monitoring'));
@@ -217,7 +237,7 @@ void main() {
       }
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('RECENT ACTIVITY'), findsNothing);
+      expect(find.text('NIGHTLY REPORT'), findsNothing);
     });
   }
 }

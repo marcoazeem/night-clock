@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'motion_history.dart';
+
 class MotionSignal {
   final readings = <int>[];
   int? threshold;
@@ -39,7 +41,7 @@ class MotionMonitor extends ChangeNotifier {
   Timer? _timer;
   int _generation = 0;
   MotionSignal signal = MotionSignal();
-  final events = <DateTime>[];
+  final history = MotionHistory();
   int? current;
   DateTime? changed;
   bool get running => _timer != null;
@@ -49,7 +51,9 @@ class MotionMonitor extends ChangeNotifier {
 
   Future<void> initialize() async {
     try {
-      supported = await channel.invokeMethod<bool>('supported') ?? false;
+      if (await channel.invokeMethod<bool>('supported') != true) return;
+      await history.load(now());
+      supported = true;
     } on MissingPluginException {
       return;
     } on PlatformException {
@@ -67,10 +71,13 @@ class MotionMonitor extends ChangeNotifier {
   }
 
   void sync() {
-    final run = _visible && supported && enabled && now().hour < 6;
+    final time = now();
+    if (supported) history.roll(time);
+    final run = _visible && supported && enabled && time.hour < 6;
     if (run == running) return;
     _timer?.cancel();
     _timer = null;
+    history.flush();
     if (run) {
       _timer = Timer.periodic(
         const Duration(milliseconds: 500),
@@ -125,9 +132,10 @@ class MotionMonitor extends ChangeNotifier {
       changed = time;
     }
     current = value;
-    if (signal.feed(value)) {
-      events.insert(0, time);
-      if (events.length > 5) events.removeLast();
+    final calibrated = signal.threshold != null;
+    final event = signal.feed(value);
+    if (calibrated) {
+      history.record(time, range: signal.range, event: event, limited: limited);
     }
     notifyListeners();
   }
@@ -137,6 +145,7 @@ class MotionMonitor extends ChangeNotifier {
     _visible = false;
     _generation++;
     _timer?.cancel();
+    history.flush();
     super.dispose();
   }
 }
