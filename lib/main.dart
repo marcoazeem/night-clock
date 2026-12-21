@@ -25,6 +25,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'motion.dart';
 import 'adb.dart';
 import 'gree.dart';
 import 'holidays.dart';
@@ -34,6 +35,7 @@ import 'tv.dart';
 import 'weather.dart';
 
 part 'luxury.dart';
+part 'motion_panel.dart';
 part 'screensaver.dart';
 
 void main() {
@@ -75,7 +77,8 @@ Future<AdbKey> _loadAdbKey() => _adbKey ??= () async {
 }();
 
 class NightClockApp extends StatelessWidget {
-  const NightClockApp({super.key});
+  const NightClockApp({super.key, this.connectDevices = true});
+  final bool connectDevices;
 
   @override
   Widget build(BuildContext context) {
@@ -88,13 +91,14 @@ class NightClockApp extends StatelessWidget {
         // Everything but the clock's digits.
         fontFamily: 'Inter',
       ),
-      home: const ClockScreen(),
+      home: ClockScreen(connectDevices: connectDevices),
     );
   }
 }
 
 class ClockScreen extends StatefulWidget {
-  const ClockScreen({super.key});
+  const ClockScreen({super.key, this.connectDevices = true});
+  final bool connectDevices;
 
   @override
   State<ClockScreen> createState() => _ClockScreenState();
@@ -259,6 +263,28 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   final _leaveKey = GlobalKey();
 
   /// The room on screen, or null for the home page (the list of rooms).
+
+  final _motion = MotionMonitor();
+  bool _showMotion = false;
+  bool get _hasTabs => _rooms.length > 1 || _motion.supported;
+  void _openMotion() {
+    void open() => setState(() {
+      _room = null;
+      _asking = null;
+      _leavePin = false;
+      _showMotion = true;
+    });
+    if (_doorPin.isEmpty || _showMotion) {
+      _guarded(open);
+      return;
+    }
+    setState(() {
+      _afterUnlock = open;
+      _leavePin = false;
+      _unlocking = true;
+    });
+  }
+
   late int? _room = _homeRoom;
 
   /// A locked room whose passcode pad is up (over the home page).
@@ -296,13 +322,14 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
       _hideBars();
     });
     if (_saver) setState(() => _saver = false);
-    if (_rooms.length < 2 && _doorPin == '') return;
+    if (!_hasTabs && _doorPin == '') return;
     _idle?.cancel();
     _idle = Timer(_idleReturn, () {
       if (!mounted) return;
       final lock = _doorPin != '' && (_unlocking || _leavePin);
-      if (_room != _homeRoom || _asking != null || lock) {
+      if (_showMotion || _room != _homeRoom || _asking != null || lock) {
         setState(() {
+          _showMotion = false;
           _room = _homeRoom;
           _asking = null;
           if (lock) _lock();
@@ -377,6 +404,12 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _motion.visible(
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    );
+    _motion.initialize().then((_) {
+      if (mounted && _motion.supported) setState(() {});
+    });
     WakelockPlus.enable().catchError((_) {});
     // The face shows the draw and the bill estimate beside the weather.
     _energy.addListener(_onEnergy);
@@ -430,7 +463,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   }
 
   void _startTimers() {
-    _energy.start();
+    if (widget.connectDevices) _energy.start();
     _scheduleTick();
     _refreshWeather();
     _refreshHolidays();
@@ -467,6 +500,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
     final delayMs = (60 - now.second) * 1000 - now.millisecond;
     _tick = Timer(Duration(milliseconds: delayMs + 50), () {
       setState(() => _now = DateTime.now());
+      _motion.sync();
       _hideBars(); // Belt and braces: once a minute, in case they stuck.
       _scheduleTick();
     });
@@ -474,6 +508,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _motion.visible(state == AppLifecycleState.resumed);
     if (state == AppLifecycleState.resumed) {
       setState(() => _now = DateTime.now());
       _startTimers();
@@ -542,6 +577,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _motion.dispose();
     _idle?.cancel();
     _leavingTimer?.cancel();
     _standbyTimer?.cancel();
@@ -638,6 +674,8 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
           _room = asking;
         }),
       );
+    } else if (_showMotion) {
+      child = _MotionPanel(monitor: _motion, night: night);
     } else if (index == null) {
       // The home page keeps its cards, flat on the black.
       child = KeyedSubtree(
@@ -721,6 +759,8 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   /// Opens room [i] — through its passcode pad when it's locked and isn't
   /// this device's own room.
   void _openRoom(int i) => setState(() {
+    _showMotion = false;
+    _afterUnlock = null;
     _unlocking = false;
     _leavePin = false;
     if (_rooms[i].pin != null && i != _homeRoom) {
@@ -768,13 +808,16 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
             ),
           ),
         );
-    return Row(
+    final row = Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         tab(
           'HOME',
-          _room == null && _asking == null,
+          !_showMotion && _room == null && _asking == null,
           () => setState(() {
+            _showMotion = false;
+            _afterUnlock = null;
+            _leavePin = false;
             _room = null;
             _asking = null;
             _unlocking = false;
@@ -786,8 +829,12 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
             _room == i || _asking == i,
             () => _guarded(() => _openRoom(i)),
           ),
+        if (_motion.supported) tab('MOTION DETECTED', _showMotion, _openMotion),
       ],
     );
+    return _motion.supported
+        ? FittedBox(fit: BoxFit.scaleDown, child: row)
+        : row;
   }
 
   /// The door tablet's screen: the iPad's luxury layout
@@ -803,10 +850,10 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   }) {
     final k = min(w, h) / 768;
     final pad = 36 * k;
-    final tabsH = (_rooms.length > 1 ? 60 : 24) * k;
+    final tabsH = (_hasTabs ? 60 : 24) * k;
     final top = 78 * k, bottom = h - tabsH;
     final colW = min(450 * k, (w * 0.44).floorToDouble());
-    final home = _room == null && _asking == null;
+    final home = !_showMotion && _room == null && _asking == null;
     final faceH = _TabletFace.height(k, bright: home);
     final stripH = _EnergyStrip.height(k);
     final room = _asking == null ? _room : null;
@@ -1000,7 +1047,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
             ),
           ),
         ),
-        if (_rooms.length > 1)
+        if (_hasTabs)
           Positioned(
             left: 0,
             right: 0,
@@ -1013,8 +1060,10 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                 children: [
                   tab(
                     'Home',
-                    _room == null && _asking == null,
+                    !_showMotion && _room == null && _asking == null,
                     () => setState(() {
+                      _showMotion = false;
+                      _afterUnlock = null;
                       _room = null;
                       _asking = null;
                       _unlocking = false;
@@ -1027,6 +1076,8 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                       _room == i || _asking == i,
                       () => _guarded(() => _openRoom(i)),
                     ),
+                  if (_motion.supported)
+                    tab('MOTION DETECTED', _showMotion, _openMotion),
                 ],
               ),
             ),
@@ -1046,7 +1097,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
     final clockColor = night
         ? _clockColor(_now, night: true, raining: _raining)
         : _ivory;
-    final onHome = _room == null && _rooms.length > 1;
+    final onHome = !_showMotion && _room == null && _rooms.length > 1;
     // Only the picture follows the weather: rain whenever it rains, the
     // night clip after dark, the sunny one by day; the home page's forest.
     final clip = onHome
@@ -1189,7 +1240,9 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                 ],
               );
 
-              final title = _asking != null
+              final title = _showMotion
+                  ? "Motion Detected"
+                  : _asking != null
                   ? _rooms[_asking!].name
                   : _room != null
                   ? _rooms[_room!].name
@@ -1270,7 +1323,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                     stops: [0, timeEnd, solid, shade, 0.93, 1],
                     alphas: [0, 0.22, 1, 1, energyLine == null ? 0.1 : 0.3, 0],
                   );
-              final tabs = _rooms.length > 1 ? _roomTabs(s, night) : null;
+              final tabs = _hasTabs ? _roomTabs(s, night) : null;
               final unit = barSpan * 0.034;
 
               _tablet = landscape && barSpan >= 600;
