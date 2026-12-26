@@ -105,6 +105,36 @@ below. The old rule "one font, two colours, spare" no longer holds.
   (`_quotes`; some tagged to rainy / night / sunny). The dashboard stays
   built under it (Offstage) and its clips stop (`standby: _saver`); the
   first touch only ends it.
+- **Power dial** (screensaver, lib/energy_circuit.dart): under the three
+  count chips, traces carry current down into an open watch movement with
+  a bolt in its core, turning faster with the draw; only live while
+  something's on. **It must look like `screensaver-mockup.png`** (26 Dec
+  2026: "why doenst it look like this??") and **aged** ("it shouldnt look
+  new give it the same patina"). A first redo that kept the old six equal
+  wheels, shiny, was rejected. The mock-up is one flat picture, so it's
+  rebuilt in 3D from its measurements: two big wheels behind, a six-spoke
+  wheel under the rim meshing with a solid steel one (42 : 28 teeth), the
+  60-tooth centre ring on top, a swept skeleton frame, garnets, links
+  hanging from the studs. One set per clip (`circuitFinish`): night
+  bronze, sunny brass, rainy grey silver, storm gunmetal, each lit from
+  its clip's colours and light direction.
+  - Layers, back to front (`DialArt`): base, wheels A2, A1, C, B, frame,
+    centre — `assets/circuit/<art>_<part>.webp`, 4.1 MB in all; only the
+    clip on screen is decoded (~19 MB). A wheel is a sheet of frames under
+    fixed light, one tooth/spoke period long, drawn as the nearest frame
+    plus a turn of ≤ 1°, so the light and grime never spin with it. The
+    vector dial is only the fallback until the pictures load.
+  - Traces, studs' light, sparks, bolt and glow are live in code. The
+    traces are the dial's metal ("the circuit board also match the
+    color"): `_track`, bright edge toward `CircuitFinish.key`. The current
+    "sparks a little": `_sparks`, worked out from the phase, no state.
+  - Remake (`tool/dial/`): `python shapes.py shapes.json` (needs shapely)
+    → `Blender -b -P movement.py -- <night|sunny|rainy|storm> all
+    <out>/<finish>` (~1 min each, Blender 5.1 headless, **one at a time**)
+    → `python3 sheets.py <out> assets/circuit`. Metal's GPU denoiser
+    returns black frames at random: movement.py checks each and redoes it,
+    sheets.py refuses a set with one. The patina is in `metal()`: oxide by
+    occlusion + clouds, worn edges by the Bevel node, hand-finish swells.
 - **Live touches** (13 Dec 2026; the user liked a web board's moving bits
   but said "dont copy the whole thing", just "a little moving elements"
   on lights and AC, in the screensaver too): tablet only, in luxury.dart's

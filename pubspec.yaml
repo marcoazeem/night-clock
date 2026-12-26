@@ -72,6 +72,7 @@ flutter:
     - assets/video/
     - assets/images/
     - assets/weather/
+    - assets/circuit/
 
   fonts:
     # Chakra Petch for the clock face — the time, date and temperature, all

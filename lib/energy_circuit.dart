@@ -2,17 +2,99 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/widgets.dart';
 
-/// The first colour is the metal, the second the light carried by the traces.
-typedef CircuitFinish = ({Color metal, Color light});
+/// [art] names the rendered set in assets/circuit/ (one per background
+/// clip), [metal] is its metal's tone for what's drawn in code (the
+/// traces), [light] the current they carry, and [key] the screen direction
+/// toward the scene's light — the same as the renders', so the traces'
+/// bright edge faces the same way as the wheels'.
+typedef CircuitFinish = ({String art, Color metal, Color light, Offset key});
 
+// Each background gets the metal that belongs in it (26 Dec 2026, the user:
+// "make the cogwheels photorealistic and match the backgrounds wisely"):
+// brass under the forest's sun, grey silver under rain, gunmetal in the
+// storm, bronze by the night's horizon glow — all of it aged ("it shouldnt
+// look new give it the same patina"), never shiny. The renders take
+// their light and reflections from the clip's own colours (tool/dial/).
 CircuitFinish circuitFinish(String clip) => switch (clip) {
-  'sunny' => (metal: const Color(0xffd58c45), light: const Color(0xffffc457)),
-  'rainy' => (metal: const Color(0xffb9ccda), light: const Color(0xffabf5ff)),
-  'storm' => (metal: const Color(0xff78899f), light: const Color(0xff55afff)),
-  _ => (metal: const Color(0xffd7a35e), light: const Color(0xffffcc83)),
+  'sunny' => (
+    art: 'sunny',
+    metal: const Color(0xff9c8346),
+    light: const Color(0xffffc457),
+    key: const Offset(-0.59, -0.81),
+  ),
+  'rainy' => (
+    art: 'rainy',
+    metal: const Color(0xff828d93),
+    light: const Color(0xffabf5ff),
+    key: const Offset(-0.32, -0.95),
+  ),
+  'storm' => (
+    art: 'storm',
+    metal: const Color(0xff5d6771),
+    light: const Color(0xff55afff),
+    key: const Offset(0.62, -0.78),
+  ),
+  _ => (
+    art: 'night',
+    metal: const Color(0xffa07845),
+    light: const Color(0xffffcc83),
+    key: const Offset(-0.97, 0.23),
+  ),
 };
+
+/// One of the movement's wheels: a sheet of frames, [step] radians apart,
+/// photographed turning under fixed light. Its teeth and spokes repeat
+/// every [frames] * [step], so the nearest frame plus a turn of under a
+/// degree or so shows any angle while the light and the patina's shading
+/// stay put. [at] is its arbor from the dial's centre, [half] half a cell.
+class DialWheel {
+  const DialWheel(this.at, this.half, this.frames, this.step);
+  final Offset at;
+  final double half, step;
+  final int frames;
+}
+
+/// The photographic dial, `assets/circuit/<art>_<part>.webp`, back to front:
+/// base (the outer wire and hour marks), four wheels, the open frame with
+/// its jewels and the studs' links, and the centre wheel over them.
+/// tool/dial/ makes them, from the picture the user asked it to look like.
+class DialArt {
+  DialArt(this.parts);
+  final Map<String, ui.Image> parts;
+
+  static const columns = 6, still = ['base', 'frame'], halfSpan = 140.0;
+  static const wheels = {
+    'A2': DialWheel(Offset(28, -3), 52, 30, pi / 90),
+    'A1': DialWheel(Offset(-7.5, -5), 61, 30, pi / 90),
+    'C': DialWheel(Offset(3, 75), 26, 6, 2 * pi / 28 / 6),
+    'B': DialWheel(Offset(-46, 48), 38, 30, pi / 90),
+    'centre': DialWheel(Offset.zero, 53, 6, pi / 180),
+  };
+
+  static final _cache = <String, Future<DialArt?>>{};
+
+  static Future<DialArt?> load(String art) => _cache.putIfAbsent(art, () async {
+    Future<ui.Image> image(String part) async {
+      final data = await rootBundle.load('assets/circuit/${art}_$part.webp');
+      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+      return (await codec.getNextFrame()).image;
+    }
+
+    try {
+      final names = [...still, ...wheels.keys];
+      final images = await Future.wait([for (final n in names) image(n)]);
+      // Only the clip on screen stays in memory (~19 MB a set).
+      _cache.removeWhere((key, _) => key != art);
+      return DialArt(Map.fromIterables(names, images));
+    } catch (_) {
+      _cache.remove(art);
+      return null; // No renders: the hand-drawn dial stays.
+    }
+  });
+}
 
 /// Anchor the traces to the centres of three equal counters, in display order.
 class EnergyCircuit extends StatefulWidget {
@@ -40,6 +122,23 @@ class _EnergyCircuitState extends State<EnergyCircuit>
   late final Ticker _ticker = createTicker(_tick);
   Duration _previous = Duration.zero;
   bool _animate = false;
+  DialArt? _art;
+  String? _artName;
+
+  void _loadArt() {
+    final name = widget.finish.art;
+    if (name == _artName) return;
+    _artName = name;
+    DialArt.load(name).then((art) {
+      if (mounted && _artName == name) setState(() => _art = art);
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadArt();
+  }
 
   void _tick(Duration elapsed) {
     final delta = (elapsed - _previous).inMicroseconds;
@@ -73,6 +172,7 @@ class _EnergyCircuitState extends State<EnergyCircuit>
   @override
   void didUpdateWidget(EnergyCircuit oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _loadArt();
     _sync();
   }
 
@@ -86,16 +186,17 @@ class _EnergyCircuitState extends State<EnergyCircuit>
   @override
   Widget build(BuildContext context) => RepaintBoundary(
     child: CustomPaint(
-      painter: _CircuitPainter(widget, _phase),
+      painter: _CircuitPainter(widget, _phase, _art),
       size: Size.infinite,
     ),
   );
 }
 
 class _CircuitPainter extends CustomPainter {
-  _CircuitPainter(this.config, this.phase) : super(repaint: phase);
+  _CircuitPainter(this.config, this.phase, this.art) : super(repaint: phase);
   final EnergyCircuit config;
   final ValueNotifier<double> phase;
+  final DialArt? art;
   Color get light => config.finish.light;
   Color get metal => config.finish.metal;
 
@@ -201,37 +302,179 @@ class _CircuitPainter extends CustomPainter {
     );
   }
 
+  /// A repeatable random number in [0, 1) for spark [a] of trace [b].
+  static double _rand(int a, int b) {
+    var h = (a * 374761393 + b * 668265263) & 0x7fffffff;
+    h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff;
+    return (h ^ (h >> 16)) % 100000 / 100000;
+  }
+
+  /// Where trace [index]'s current is at phase [p].
+  static double _at(int index, double p) =>
+      ((p / 3.6 + index * 0.33) % 1) * _metrics[index].length;
+
+  Color get _dark => Color.lerp(metal, const Color(0xff000000), 0.62)!;
+  Color get _bright => Color.lerp(metal, const Color(0xffffffff), 0.6)!;
+
+  /// One metal track: a shadow cast away from the scene's light, the
+  /// metal, and a bright edge on the side facing it (as the dial's
+  /// renders are lit), so the traces read as the same metal as the dial.
+  void _track(Canvas canvas, Path path, double width, double alpha) {
+    final key = config.finish.key;
+    canvas.save();
+    canvas.translate(-key.dx * width * 0.55, -key.dy * width * 0.55);
+    canvas.drawPath(
+      path,
+      _line(Color.fromRGBO(0, 0, 0, 0.55 * alpha), width + 1.2),
+    );
+    canvas.restore();
+    canvas.drawPath(path, _line(_dark.withValues(alpha: alpha), width));
+    canvas.drawPath(path, _line(metal.withValues(alpha: alpha), width * 0.62));
+    canvas.save();
+    canvas.translate(key.dx * width * 0.22, key.dy * width * 0.22);
+    canvas.drawPath(
+      path,
+      _line(_bright.withValues(alpha: 0.9 * alpha), max(0.45, width * 0.2)),
+    );
+    canvas.restore();
+  }
+
+  void _pad(Canvas canvas, Offset at, double r, double alpha) {
+    final key = config.finish.key;
+    canvas.drawCircle(
+      at - key * (r * 0.3),
+      r + 0.8,
+      Paint()..color = Color.fromRGBO(0, 0, 0, 0.5 * alpha),
+    );
+    canvas.drawCircle(
+      at,
+      r,
+      Paint()
+        ..shader = ui.Gradient.linear(at + key * r, at - key * r, [
+          _bright.withValues(alpha: alpha),
+          _dark.withValues(alpha: alpha),
+        ]),
+    );
+  }
+
   void _wire(Canvas canvas, int index, bool on) {
     final path = _traces[index], metric = _metrics[index];
-    final tint = on ? light : metal;
-    final fine = _line(tint.withValues(alpha: on ? 0.48 : 0.18), 0.85);
     for (final side in [-1, 1]) {
-      final offset = Offset(side * 9.0, 0);
       final end = metric.length * (side == 1 ? 0.72 : 0.53);
       canvas.save();
-      canvas.translate(offset.dx, 0);
-      canvas.drawPath(metric.extractPath(22, end), fine);
-      canvas.drawCircle(metric.getTangentForOffset(end)!.position, 2.6, fine);
+      canvas.translate(side * 9.0, 0);
+      _track(canvas, metric.extractPath(22, end), 0.9, on ? 0.8 : 0.5);
+      _pad(canvas, metric.getTangentForOffset(end)!.position, 2.2, 0.8);
       canvas.restore();
     }
-    canvas.drawPath(path, _line(const Color(0x88000000), 3.8));
-    canvas.drawPath(path, _line(tint.withValues(alpha: on ? 0.92 : 0.35), 1.5));
+    // A live trace glows faintly in the current's colour under the metal.
+    if (on) {
+      canvas.drawPath(
+        path,
+        _line(light.withValues(alpha: 0.28), 6)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5),
+      );
+    }
+    _track(canvas, path, 2.6, on ? 1 : 0.7);
+    if (on) {
+      canvas.drawPath(
+        path,
+        _line(
+          Color.lerp(
+            light,
+            const Color(0xffffffff),
+            0.25,
+          )!.withValues(alpha: 0.75),
+          0.9,
+        ),
+      );
+    }
     final origin = metric.getTangentForOffset(0)!.position;
-    canvas.drawCircle(origin, 4.5, Paint()..color = const Color(0xff141516));
-    canvas.drawCircle(origin, 4.5, _line(tint, 1));
+    _pad(canvas, origin, 4.8, 1);
+    canvas.drawCircle(origin, 2, Paint()..color = const Color(0xff141516));
     if (!on) return;
-    final distance = ((phase.value / 3.6 + index * 0.33) % 1) * metric.length;
+    final p = phase.value;
+    final distance = _at(index, p);
     for (var j = 0; j < 6; j++) {
       final end = distance - j * 7;
       if (end <= 0) break;
       canvas.drawPath(
         metric.extractPath(max(0, end - 7), end),
-        _line(light.withValues(alpha: 1 - j / 6), 3.2 - j * 0.3),
+        _line(light.withValues(alpha: 1 - j / 6), 2.6 - j * 0.3),
       );
     }
     final head = metric.getTangentForOffset(distance)!.position;
-    _glow(canvas, head, 17, light);
-    canvas.drawCircle(head, 3.2, Paint()..color = const Color(0xfffffff5));
+    _sparks(canvas, index, p);
+    // The head flickers a little, like an arc.
+    final flick = _rand((p * 20).floor(), index + 11);
+    _glow(canvas, head, 15 + 5 * flick, light);
+    canvas.drawCircle(
+      head,
+      2.6 + 0.8 * flick,
+      Paint()..color = const Color(0xfffffff5),
+    );
+  }
+
+  /// The current sparks as it runs (the user asked): a few hot specks
+  /// thrown off the head that arc down and fade, and now and then a tiny
+  /// crackle of an arc jumping off it. All worked out from the phase, so
+  /// nothing is kept between frames and they quicken with the load.
+  void _sparks(Canvas canvas, int index, double p) {
+    final metric = _metrics[index];
+    const rate = 16.0, life = 0.5;
+    final hot = Color.lerp(light, const Color(0xffffffff), 0.65)!;
+    for (var j = ((p - life) * rate).floor(); j <= (p * rate).floor(); j++) {
+      final born = j / rate, age = p - born;
+      if (age < 0 || age > life || _rand(j, index) > 0.8) continue;
+      final from = metric.getTangentForOffset(_at(index, born))!.position;
+      final a = -pi / 2 + (_rand(j, index + 3) - 0.5) * 2.6;
+      final speed = 30 + 34 * _rand(j, index + 5);
+      final v = Offset.fromDirection(a, speed);
+      final at = from + v * age + Offset(0, 55 * age * age);
+      final dir = v + Offset(0, 110 * age);
+      // Burning out: white-hot, then the current's colour, then gone.
+      final left = 1 - age / life, unit = dir / max(1, dir.distance);
+      canvas.drawCircle(
+        at,
+        2.4,
+        Paint()
+          ..color = light.withValues(alpha: 0.5 * left)
+          ..blendMode = BlendMode.plus
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.8),
+      );
+      canvas.drawLine(
+        at - unit * (1 + 2.4 * left),
+        at,
+        _line(
+            Color.lerp(light, hot, left)!.withValues(alpha: sqrt(left)),
+            0.4 + 0.6 * left,
+          )
+          ..blendMode = BlendMode.plus
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+    final c = (p * 12).floor();
+    if (_rand(c, index + 21) < 0.5) {
+      final head = metric.getTangentForOffset(_at(index, p))!.position;
+      final a = _rand(c, index + 23) * 2 * pi;
+      final reach = 7 + 8 * _rand(c, index + 25);
+      final arc = Path()..moveTo(head.dx, head.dy);
+      for (var k = 1; k <= 3; k++) {
+        final along = Offset.fromDirection(a, reach * k / 3);
+        final jitter = Offset.fromDirection(
+          a + pi / 2,
+          (_rand(c * 3 + k, index + 27) - 0.5) * 5,
+        );
+        final pt = head + along + (k < 3 ? jitter : Offset.zero);
+        arc.lineTo(pt.dx, pt.dy);
+      }
+      canvas.drawPath(
+        arc,
+        _line(light.withValues(alpha: 0.75), 3.2)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+      );
+      canvas.drawPath(arc, _line(hot, 0.95));
+    }
   }
 
   final _shaders = <double, ui.Shader>{};
@@ -272,11 +515,143 @@ class _CircuitPainter extends CustomPainter {
     canvas.restore();
   }
 
+  final _image = Paint()
+    ..filterQuality = FilterQuality.medium
+    ..isAntiAlias = true;
+
+  void _picture(Canvas canvas, ui.Image image) => canvas.drawImageRect(
+    image,
+    Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+    Rect.fromCircle(center: Offset.zero, radius: DialArt.halfSpan),
+    _image,
+  );
+
+  /// Wheel [name] at [angle] (radians, clockwise): the frame nearest it,
+  /// turned by what's left over.
+  void _turn(Canvas canvas, DialArt art, String name, double angle) {
+    final wheel = DialArt.wheels[name]!, sheet = art.parts[name]!;
+    final local = angle % (wheel.step * wheel.frames);
+    final nearest = (local / wheel.step).round(), k = nearest % wheel.frames;
+    final cell = sheet.width / DialArt.columns;
+    canvas.save();
+    canvas.translate(wheel.at.dx, wheel.at.dy);
+    canvas.rotate(local - nearest * wheel.step);
+    canvas.drawImageRect(
+      sheet,
+      Rect.fromLTWH(
+        (k % DialArt.columns) * cell,
+        (k ~/ DialArt.columns) * cell,
+        cell,
+        cell,
+      ),
+      Rect.fromCircle(center: Offset.zero, radius: wheel.half),
+      _image,
+    );
+    canvas.restore();
+  }
+
+  /// The bolt of the user's picture: tall, slim, leaning.
+  static final _tallBolt = Path()
+    ..addPolygon(const [
+      Offset(11.3, -29.2),
+      Offset(-13.2, 3),
+      Offset(0.8, 3),
+      Offset(-10.6, 28.7),
+      Offset(14.8, -3),
+      Offset(1.5, -3),
+    ], true);
+
+  /// Steel wheel C's angle when B's is [b]: its 28 teeth in the gaps of B's
+  /// 42, whichever way B stands.
+  static double _mesh(double b) {
+    final way = (DialArt.wheels['C']!.at - DialArt.wheels['B']!.at).direction;
+    return way + pi - pi / 28 + (way - b) * 42 / 28;
+  }
+
+  void _photographic(Canvas canvas, DialArt art, List<bool> active) {
+    canvas.save();
+    canvas.translate(200, 410);
+    // Smoked glass: the picture shows through the open frame, dimmed.
+    canvas.drawCircle(
+      Offset.zero,
+      124,
+      Paint()..color = const Color(0x6e06070a),
+    );
+    canvas.drawCircle(
+      Offset.zero,
+      98,
+      Paint()..color = const Color(0x5a06070a),
+    );
+    _picture(canvas, art.parts['base']!);
+    canvas.restore();
+    for (var i = 0; i < 3; i++) {
+      _wire(canvas, i, active[i]);
+    }
+    canvas.translate(200, 410);
+    final angle = phase.value * pi / 22;
+    final b = -1.45 * angle;
+    _turn(canvas, art, 'A2', 0.8 * angle + 0.3);
+    _turn(canvas, art, 'A1', -0.55 * angle);
+    _turn(canvas, art, 'C', _mesh(b));
+    _turn(canvas, art, 'B', b);
+    _picture(canvas, art.parts['frame']!);
+    // The core's dark window, the wheels behind it only just showing.
+    canvas.drawCircle(
+      Offset.zero,
+      36,
+      Paint()..color = const Color(0xcd080606),
+    );
+    _turn(canvas, art, 'centre', angle);
+    for (var i = 0; i < 3; i++) {
+      if (!active[i]) continue;
+      // The current lights the stud it arrives at.
+      final stud = Offset.fromDirection(-pi / 2 + (i - 1) * 0.346, 106);
+      _glow(canvas, stud, 14, light);
+      canvas.drawCircle(
+        stud,
+        3.4,
+        Paint()
+          ..color = Color.lerp(light, const Color(0xffffffff), 0.35)!
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2),
+      );
+    }
+    if (config.powered) {
+      for (final (width, alpha) in [(9.0, 0.5), (3.2, 0.7)]) {
+        canvas.drawPath(
+          _tallBolt,
+          Paint()
+            ..color = light.withValues(alpha: alpha)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, width),
+        );
+      }
+    }
+    canvas.drawPath(
+      _tallBolt,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          const Offset(0, -29),
+          const Offset(0, 29),
+          config.powered
+              ? [
+                  Color.lerp(light, const Color(0xffffffff), 0.6)!,
+                  Color.lerp(light, metal, 0.3)!,
+                ]
+              : [metal.withValues(alpha: 0.5), _dark],
+        ),
+    );
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(size.width / 400, size.height / 550);
     final active = [config.lights, config.cooling, config.screens];
+    final art = this.art;
+    if (art != null) {
+      _photographic(canvas, art, active);
+      canvas.restore();
+      return;
+    }
     canvas.save();
     canvas.translate(200, 410);
     const centre = Offset.zero;
@@ -369,5 +744,6 @@ class _CircuitPainter extends CustomPainter {
       old.config.lights != config.lights ||
       old.config.cooling != config.cooling ||
       old.config.screens != config.screens ||
+      old.art != art ||
       old.phase != phase;
 }
